@@ -585,7 +585,7 @@ class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
                   ),
                   Switch(
                     value: _isActive,
-                    activeThumbColor: AppColors.daun,
+                    activeColor: AppColors.daun,
                     onChanged: (val) => setState(() => _isActive = val),
                   ),
                 ],

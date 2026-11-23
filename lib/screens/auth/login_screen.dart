@@ -21,11 +21,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _isDialogOpen = false;
+  bool _isSubmitting = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (ref.read(authControllerProvider) is AuthStateLoading) {
+        ref.read(authControllerProvider.notifier).resetToSignedOut();
+      }
       final currentAuth = ref.read(authControllerProvider);
       if (currentAuth is AuthStateDenied) {
         _showPendingApprovalDialog(currentAuth.message);
@@ -42,13 +46,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _submit() async {
     if (_formKey.currentState?.validate() ?? false) {
-      final result = await ref.read(authControllerProvider.notifier).login(
-            _emailController.text.trim(),
-            _passwordController.text,
-          );
-      if (!mounted) return;
-      if (result.isDenied) {
-        _showPendingApprovalDialog(result.message ?? '');
+      setState(() => _isSubmitting = true);
+      try {
+        final result = await ref.read(authControllerProvider.notifier).login(
+              _emailController.text.trim(),
+              _passwordController.text,
+            );
+        if (!mounted) return;
+        if (result.isDenied) {
+          _showPendingApprovalDialog(result.message ?? '');
+        }
+      } finally {
+        if (mounted) {
+          setState(() => _isSubmitting = false);
+        }
       }
     }
   }
@@ -176,7 +187,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     });
 
     final authState = ref.watch(authControllerProvider);
-    final isLoading = authState is AuthStateLoading;
     String? errorMessage;
 
     // HANYA tampilkan notif error inline jika BUKAN masalah akun belum aktif
@@ -328,7 +338,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
                       AppButton(
                         text: 'Masuk',
-                        isLoading: isLoading,
+                        isLoading: _isSubmitting,
                         onPressed: _submit,
                       ),
                       const SizedBox(height: 20),

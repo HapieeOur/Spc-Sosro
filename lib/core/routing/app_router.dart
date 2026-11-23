@@ -16,6 +16,8 @@ import 'package:spc_sosro/screens/auth/login_screen.dart';
 import 'package:spc_sosro/screens/auth/register_screen.dart';
 import 'package:spc_sosro/screens/shared/profile_screen.dart';
 import 'package:spc_sosro/screens/splash_screen.dart';
+import 'package:spc_sosro/screens/user/transaction_detail_screen.dart';
+import 'package:spc_sosro/screens/user/transaction_form_screen.dart';
 import 'package:spc_sosro/screens/user/transaction_history_screen.dart';
 import 'package:spc_sosro/screens/user/user_dashboard_screen.dart';
 import 'package:spc_sosro/screens/user/user_shell.dart';
@@ -57,32 +59,27 @@ final routerProvider = Provider<GoRouter>((ref) {
         return isOnSplash ? null : '/splash';
       }
 
-      // 2. Selama proses loading (jika ada proses auth lanjutan):
-      if (authState is AuthStateInitial || authState is AuthStateLoading) {
-        return isOnSplash ? null : null;
+      // 2. Jika sudah terautentikasi (AuthStateAuthenticated):
+      if (authState is AuthStateAuthenticated) {
+        final profile = authState.profile;
+        final isAdmin = profile.role == AppRole.admin;
+        final isOnAuthScreen = isOnLogin || isOnRegister || isOnSplash;
+
+        if (isOnAuthScreen) {
+          return isAdmin ? '/admin/dashboard' : '/user/dashboard';
+        }
+
+        // Pembatasan akses jika operator mencoba masuk ke route admin
+        if (!isAdmin && state.matchedLocation.startsWith('/admin')) {
+          return '/user/dashboard';
+        }
+
+        return null;
       }
 
-      // 3. Jika belum terautentikasi (signed out, denied / belum di-acc, error):
-      if (authState is! AuthStateAuthenticated) {
-        if (isOnLogin || isOnRegister) return null;
-        return '/login';
-      }
-
-      // 4. Jika sudah terautentikasi (AuthStateAuthenticated):
-      final profile = authState.profile;
-      final isAdmin = profile.role == AppRole.admin;
-      final isOnAuthScreen = isOnLogin || isOnRegister || isOnSplash;
-
-      if (isOnAuthScreen) {
-        return isAdmin ? '/admin/dashboard' : '/user/dashboard';
-      }
-
-      // Pembatasan akses jika operator mencoba masuk ke route admin
-      if (!isAdmin && state.matchedLocation.startsWith('/admin')) {
-        return '/user/dashboard';
-      }
-
-      return null;
+      // 3. Jika belum terautentikasi (signed out, denied / belum di-acc, error, atau loading timeout):
+      if (isOnLogin || isOnRegister) return null;
+      return '/login';
     },
     routes: [
       GoRoute(
@@ -98,6 +95,28 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const RegisterScreen(),
       ),
 
+      GoRoute(
+        path: '/user/transaction/new',
+        builder: (context, state) {
+          final typeStr = state.uri.queryParameters['type'];
+          final type = typeStr == 'out' ? TransactionType.stockOut : TransactionType.stockIn;
+          return TransactionFormScreen(type: type);
+        },
+      ),
+      GoRoute(
+        path: '/user/transaction/:id',
+        builder: (context, state) {
+          final id = state.pathParameters['id']!;
+          return TransactionDetailScreen(transactionId: id);
+        },
+      ),
+      GoRoute(
+        path: '/admin/transaction/:id',
+        builder: (context, state) {
+          final id = state.pathParameters['id']!;
+          return TransactionDetailScreen(transactionId: id);
+        },
+      ),
       ShellRoute(
         builder: (context, state, child) => UserShell(child: child),
         routes: [

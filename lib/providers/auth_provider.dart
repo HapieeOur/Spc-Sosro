@@ -62,7 +62,9 @@ class AuthController extends StateNotifier<AuthState> {
         return;
       }
 
-      final profile = await _profileRepo.fetchCurrentProfile();
+      final profile = await _profileRepo
+          .fetchCurrentProfile()
+          .timeout(const Duration(seconds: 4));
       if (!profile.isActive) {
         await _authRepo.signOut();
         state = const AuthStateDenied('Akun Anda dinonaktifkan atau masih menunggu persetujuan (ACC) Admin.');
@@ -77,6 +79,10 @@ class AuthController extends StateNotifier<AuthState> {
         state = const AuthStateSignedOut();
       }
     }
+  }
+
+  void resetToSignedOut() {
+    state = const AuthStateSignedOut();
   }
 
   Future<({bool success, bool isDenied, String? message})> login(

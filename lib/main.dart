@@ -10,7 +10,11 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // Inisialisasi locale bahasa Indonesia untuk format tanggal
-  await initializeDateFormatting('id_ID', null);
+  try {
+    await initializeDateFormatting('id_ID', null);
+  } catch (e) {
+    debugPrint('Locale id_ID init warning: $e');
+  }
 
   // Penanganan error UI agar tidak muncul layar abu-abu polos jika terjadi error
   ErrorWidget.builder = (FlutterErrorDetails details) {

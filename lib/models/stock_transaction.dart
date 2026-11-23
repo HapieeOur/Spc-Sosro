@@ -45,7 +45,9 @@ class StockTransaction {
       id: json['id'] as String,
       transactionNo: json['transaction_no'] as String,
       transactionType: TransactionType.values.firstWhere(
-        (e) => e.name == json['transaction_type'] as String,
+        (e) =>
+            e.value == json['transaction_type'] ||
+            e.name == json['transaction_type'],
       ),
       transactionDate: DateTime.parse(json['transaction_date'] as String),
       operatorId: json['operator_id'] as String,
@@ -77,7 +79,7 @@ class StockTransaction {
     return {
       'id': id,
       'transaction_no': transactionNo,
-      'transaction_type': transactionType.name,
+      'transaction_type': transactionType.value,
       'transaction_date': transactionDate.toIso8601String(),
       'operator_id': operatorId,
       'operator_name_snapshot': operatorNameSnapshot,

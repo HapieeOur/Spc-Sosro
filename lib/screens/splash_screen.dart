@@ -19,16 +19,25 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
   }
 
   Future<void> _startSplashScreen() async {
-    // Tampilkan splash screen minimal 2.2 detik sambil memeriksa sesi
-    await Future.wait([
-      ref.read(authControllerProvider.notifier).checkSession(),
-      Future.delayed(const Duration(milliseconds: 2200)),
-    ]);
-
-    if (!mounted) return;
-
-    // Tandai bahwa splash screen sudah selesai ditampilkan dan siap bernavigasi
-    ref.read(splashCompletedProvider.notifier).state = true;
+    try {
+      // Tampilkan splash screen minimal 2.2 detik sambil memeriksa sesi
+      await Future.wait([
+        ref
+            .read(authControllerProvider.notifier)
+            .checkSession()
+            .timeout(const Duration(seconds: 3), onTimeout: () {
+          debugPrint('Splash checkSession timed out');
+        }),
+        Future.delayed(const Duration(milliseconds: 2200)),
+      ]);
+    } catch (e) {
+      debugPrint('SplashScreen init error: $e');
+    } finally {
+      if (mounted) {
+        // Tandai bahwa splash screen sudah selesai ditampilkan dan siap bernavigasi
+        ref.read(splashCompletedProvider.notifier).state = true;
+      }
+    }
   }
 
   @override
