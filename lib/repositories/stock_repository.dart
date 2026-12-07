@@ -1,10 +1,73 @@
+import 'package:spc_sosro/core/constants/app_constants.dart';
 import 'package:spc_sosro/core/errors/error_mapper.dart';
 import 'package:spc_sosro/models/dashboard_data.dart';
 import 'package:spc_sosro/models/stock_opening_balance.dart';
 import 'package:spc_sosro/models/stock_summary.dart';
+import 'package:spc_sosro/models/stock_transaction.dart';
 import 'package:spc_sosro/services/supabase_service.dart';
 
 class StockRepository {
+  /// Mengagregasi data transaksi menjadi ringkasan bulanan selama [monthCount] bulan terakhir.
+  /// Transaksi berstatus voided dikecualikan dan bulan tanpa transaksi bernilai 0.
+  static List<MonthTrend> aggregateMonthlyTrends(
+    List<StockTransaction> transactions, {
+    DateTime? now,
+    int monthCount = 6,
+  }) {
+    final refNow = now ?? DateTime.now();
+    final buckets = <String, ({int inBoxes, int outBoxes})>{};
+
+    for (final tx in transactions) {
+      if (tx.status == TransactionStatus.voided) continue;
+      final key = '${tx.transactionDate.year}-${tx.transactionDate.month}';
+      final prev = buckets[key] ?? (inBoxes: 0, outBoxes: 0);
+      if (tx.transactionType == TransactionType.stockIn) {
+        buckets[key] = (inBoxes: prev.inBoxes + tx.totalBoxes, outBoxes: prev.outBoxes);
+      } else {
+        buckets[key] = (inBoxes: prev.inBoxes, outBoxes: prev.outBoxes + tx.totalBoxes);
+      }
+    }
+
+    final result = <MonthTrend>[];
+    for (int i = monthCount - 1; i >= 0; i--) {
+      final monthStart = DateTime(refNow.year, refNow.month - i, 1);
+      final key = '${monthStart.year}-${monthStart.month}';
+      final sums = buckets[key] ?? (inBoxes: 0, outBoxes: 0);
+      result.add(
+        MonthTrend(
+          year: monthStart.year,
+          month: monthStart.month,
+          inBoxes: sums.inBoxes,
+          outBoxes: sums.outBoxes,
+        ),
+      );
+    }
+    return result;
+  }
+
+  Future<List<MonthTrend>> getMonthlyTrends({int months = 6}) async {
+    try {
+      final now = DateTime.now();
+      final startDate = DateTime(now.year, now.month - (months - 1), 1);
+      final startStr = startDate.toIso8601String().split('T').first;
+
+      final response = await SupabaseService.client
+          .from('stock_transactions')
+          .select()
+          .gte('transaction_date', startStr)
+          .neq('status', 'voided')
+          .order('transaction_date', ascending: true);
+
+      final transactions = (response as List)
+          .map((json) => StockTransaction.fromJson(json as Map<String, dynamic>))
+          .toList();
+
+      return aggregateMonthlyTrends(transactions, now: now, monthCount: months);
+    } catch (_) {
+      return aggregateMonthlyTrends(const [], monthCount: months);
+    }
+  }
+
   Future<List<StockSummary>> getStockSummary({DateTime? asOfDate}) async {
     try {
       final response = await SupabaseService.client.rpc(

@@ -10,10 +10,14 @@ import 'package:spc_sosro/models/dashboard_data.dart';
 import 'package:spc_sosro/models/stock_summary.dart';
 import 'package:spc_sosro/providers/auth_provider.dart';
 import 'package:spc_sosro/providers/dashboard_provider.dart';
+import 'package:spc_sosro/providers/products_provider.dart';
+import 'package:spc_sosro/repositories/stock_repository.dart';
 import 'package:spc_sosro/screens/admin/users_screen.dart';
 import 'package:spc_sosro/widgets/app_button.dart';
 import 'package:spc_sosro/widgets/error_view.dart';
 import 'package:spc_sosro/widgets/loading_view.dart';
+import 'package:spc_sosro/widgets/product_thumbnail.dart';
+import 'package:spc_sosro/widgets/stock_detail_sheet.dart';
 
 class AdminDashboardScreen extends ConsumerWidget {
   const AdminDashboardScreen({super.key});
@@ -36,7 +40,9 @@ class AdminDashboardScreen extends ConsumerWidget {
           color: AppColors.merahSosro,
           onRefresh: () async {
             ref.invalidate(dashboardProvider);
+            ref.invalidate(adminMonthlyTrendProvider);
             ref.invalidate(allProfilesProvider);
+            ref.invalidate(allProductsProvider);
           },
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -54,11 +60,16 @@ class AdminDashboardScreen extends ConsumerWidget {
                         Row(
                           children: [
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
                               decoration: BoxDecoration(
                                 color: Colors.white,
                                 borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: const Color(0xFFE2E8F0)),
+                                border: Border.all(
+                                  color: const Color(0xFFE2E8F0),
+                                ),
                                 boxShadow: [
                                   BoxShadow(
                                     color: Colors.black.withValues(alpha: 0.03),
@@ -188,7 +199,10 @@ class AdminDashboardScreen extends ConsumerWidget {
                             Row(
                               children: [
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 2,
+                                  ),
                                   decoration: BoxDecoration(
                                     color: AppColors.merahMuda,
                                     borderRadius: BorderRadius.circular(6),
@@ -242,7 +256,9 @@ class AdminDashboardScreen extends ConsumerWidget {
                       decoration: BoxDecoration(
                         color: AppColors.kuningMarkaMuda,
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: AppColors.kuningMarka.withValues(alpha: 0.4)),
+                        border: Border.all(
+                          color: AppColors.kuningMarka.withValues(alpha: 0.4),
+                        ),
                         boxShadow: [
                           BoxShadow(
                             color: Colors.amber.withValues(alpha: 0.08),
@@ -256,7 +272,9 @@ class AdminDashboardScreen extends ConsumerWidget {
                           Container(
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
-                              color: AppColors.kuningMarka.withValues(alpha: 0.15),
+                              color: AppColors.kuningMarka.withValues(
+                                alpha: 0.15,
+                              ),
                               shape: BoxShape.circle,
                             ),
                             child: const Icon(
@@ -303,7 +321,12 @@ class AdminDashboardScreen extends ConsumerWidget {
 
                 // 4. Konten Dinamis Data Dashboard
                 dashboardAsync.when(
-                  data: (data) => _buildModernDashboardContent(context, ref, data, pendingCount),
+                  data: (data) => _buildModernDashboardContent(
+                    context,
+                    ref,
+                    data,
+                    pendingCount,
+                  ),
                   loading: () => const Padding(
                     padding: EdgeInsets.symmetric(vertical: 40),
                     child: LoadingView(message: 'Memuat data analitik stok...'),
@@ -330,9 +353,31 @@ class AdminDashboardScreen extends ConsumerWidget {
     DashboardData data,
     int pendingCount,
   ) {
-    final totalPallets = data.stockByProduct.fold<int>(0, (sum, item) => sum + item.fullPallets);
-    final totalBoxes = data.stockByProduct.fold<int>(0, (sum, item) => sum + item.stockBoxes);
+    final totalPallets = data.stockByProduct.fold<int>(
+      0,
+      (sum, item) => sum + item.fullPallets,
+    );
+    final totalBoxes = data.stockByProduct.fold<int>(
+      0,
+      (sum, item) => sum + item.stockBoxes,
+    );
     final isBrandNew = data.stockByProduct.isEmpty;
+    final productsAsync = ref.watch(allProductsProvider);
+    final productImages = productsAsync.maybeWhen(
+      data: (list) => {for (final p in list) p.id: p.imageUrl},
+      orElse: () => <String, String?>{},
+    );
+
+    void showAllPhysicalStock() {
+      StockDetailSheet.show(
+        context,
+        items: data.stockByProduct,
+        productImages: productImages,
+        title: 'Stok Fisik Gudang',
+        subtitle:
+            '${NumberFormatter.formatNumber(totalBoxes)} dus • $totalPallets palet utuh • ${data.stockByProduct.length} produk',
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -344,21 +389,26 @@ class AdminDashboardScreen extends ConsumerWidget {
               child: _buildTactileCard(
                 label: 'Barang Masuk',
                 value: '${NumberFormatter.formatNumber(data.todayInBoxes)} Dus',
-                subtitle: '≈ ${NumberFormatter.formatDecimal(data.todayInPalletEquivalent)} Palet',
+                subtitle:
+                    '≈ ${NumberFormatter.formatDecimal(data.todayInPalletEquivalent)} Palet',
                 icon: Icons.south_west_rounded,
                 iconColor: AppColors.merahSosro,
                 iconBgColor: AppColors.merahMuda,
+                onTap: () => context.go('/admin/transactions?type=in'),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: _buildTactileCard(
                 label: 'Barang Keluar',
-                value: '${NumberFormatter.formatNumber(data.todayOutBoxes)} Dus',
-                subtitle: '≈ ${NumberFormatter.formatDecimal(data.todayOutPalletEquivalent)} Palet',
+                value:
+                    '${NumberFormatter.formatNumber(data.todayOutBoxes)} Dus',
+                subtitle:
+                    '≈ ${NumberFormatter.formatDecimal(data.todayOutPalletEquivalent)} Palet',
                 icon: Icons.north_east_rounded,
                 iconColor: const Color(0xFFC52227),
                 iconBgColor: const Color(0xFFFFF1F2),
+                onTap: () => context.go('/admin/transactions?type=out'),
               ),
             ),
           ],
@@ -370,10 +420,12 @@ class AdminDashboardScreen extends ConsumerWidget {
               child: _buildTactileCard(
                 label: 'Stok Fisik Gudang',
                 value: '${NumberFormatter.formatNumber(totalBoxes)} Dus',
-                subtitle: '${NumberFormatter.formatNumber(totalPallets)} Palet Utuh',
+                subtitle:
+                    '${NumberFormatter.formatNumber(totalPallets)} Palet Utuh',
                 icon: Icons.inventory_2_outlined,
                 iconColor: AppColors.merahTua,
                 iconBgColor: AppColors.merahMuda,
+                onTap: showAllPhysicalStock,
               ),
             ),
             const SizedBox(width: 12),
@@ -381,10 +433,16 @@ class AdminDashboardScreen extends ConsumerWidget {
               child: _buildTactileCard(
                 label: 'Antrean ACC',
                 value: '$pendingCount Akun',
-                subtitle: pendingCount > 0 ? 'Perlu ACC Admin' : 'Semua Terverifikasi',
+                subtitle: pendingCount > 0
+                    ? 'Perlu ACC Admin'
+                    : 'Semua Terverifikasi',
                 icon: Icons.people_alt_outlined,
-                iconColor: pendingCount > 0 ? AppColors.kuningMarka : AppColors.merahSosro,
-                iconBgColor: pendingCount > 0 ? AppColors.kuningMarkaMuda : AppColors.merahMuda,
+                iconColor: pendingCount > 0
+                    ? AppColors.kuningMarka
+                    : AppColors.merahSosro,
+                iconBgColor: pendingCount > 0
+                    ? AppColors.kuningMarkaMuda
+                    : AppColors.merahMuda,
                 onTap: () => context.go('/admin/users'),
               ),
             ),
@@ -392,11 +450,11 @@ class AdminDashboardScreen extends ConsumerWidget {
         ),
         const SizedBox(height: 20),
 
-        // 2. Analytics Card (Gaya Layar "analytics" dengan palet Merah-Putih)
-        _buildAnalyticsCard(data.sevenDayTrend),
+        // 2. Analytics Card (Dapat memilih Mingguan dan Bulanan)
+        _AdminAnalyticsCard(trends: data.sevenDayTrend),
         const SizedBox(height: 20),
 
-        // 3. Quick Action Grid (Gaya 4 Kartu "Quick Action" bertema Merah-Putih)
+        // 3. Quick Action Grid (Responsive Layout & Akses Lengkap)
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -422,52 +480,84 @@ class AdminDashboardScreen extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: _buildActionTile(
-                icon: Icons.receipt_long_outlined,
-                label: 'Transaksi',
-                subtitle: 'Pencatatan',
-                tintColor: AppColors.merahSosro,
-                tintBg: AppColors.merahMuda,
-                onTap: () => context.go('/admin/transactions'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _buildActionTile(
-                icon: Icons.inventory_2_outlined,
-                label: 'Produk',
-                subtitle: 'Master SKU',
-                tintColor: AppColors.merahSosro,
-                tintBg: AppColors.merahMuda,
-                onTap: () => context.go('/admin/products'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _buildActionTile(
-                icon: Icons.bar_chart_outlined,
-                label: 'Laporan',
-                subtitle: 'PDF & CSV',
-                tintColor: AppColors.merahSosro,
-                tintBg: AppColors.merahMuda,
-                onTap: () => context.go('/admin/reports'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _buildActionTile(
-                icon: Icons.people_outline_rounded,
-                label: 'Pengguna',
-                subtitle: 'ACC Operator',
-                tintColor: AppColors.merahSosro,
-                tintBg: AppColors.merahMuda,
-                onTap: () => context.go('/admin/users'),
-              ),
-            ),
-          ],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final isWide = constraints.maxWidth > 650;
+            return GridView.count(
+              crossAxisCount: isWide ? 8 : 4,
+              childAspectRatio: isWide ? 1.25 : 0.95,
+              crossAxisSpacing: 8,
+              mainAxisSpacing: 8,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              children: [
+                _buildActionTile(
+                  icon: Icons.receipt_long_outlined,
+                  label: 'Riwayat',
+                  subtitle: 'Semua Transaksi',
+                  tintColor: AppColors.merahSosro,
+                  tintBg: AppColors.merahMuda,
+                  onTap: () => context.go('/admin/transactions'),
+                ),
+                _buildActionTile(
+                  icon: Icons.inventory_2_outlined,
+                  label: 'Produk',
+                  subtitle: 'Master SKU',
+                  tintColor: AppColors.merahSosro,
+                  tintBg: AppColors.merahMuda,
+                  onTap: () => context.go('/admin/products'),
+                ),
+                _buildActionTile(
+                  icon: Icons.pallet,
+                  label: 'Master Palet',
+                  subtitle: 'Palet & Baris',
+                  tintColor: AppColors.merahSosro,
+                  tintBg: AppColors.merahMuda,
+                  onTap: () => context.push('/admin/pallets'),
+                ),
+                _buildActionTile(
+                  icon: Icons.qr_code_2_rounded,
+                  label: 'Buat QR',
+                  subtitle: 'Generator QR',
+                  tintColor: AppColors.merahSosro,
+                  tintBg: AppColors.merahMuda,
+                  onTap: () => context.push('/admin/qr-generator'),
+                ),
+                _buildActionTile(
+                  icon: Icons.grid_view_rounded,
+                  label: 'Blok & Rak',
+                  subtitle: 'Zona Gudang',
+                  tintColor: AppColors.merahSosro,
+                  tintBg: AppColors.merahMuda,
+                  onTap: () => context.push('/admin/locations'),
+                ),
+                _buildActionTile(
+                  icon: Icons.bar_chart_outlined,
+                  label: 'Laporan',
+                  subtitle: 'PDF & CSV',
+                  tintColor: AppColors.merahSosro,
+                  tintBg: AppColors.merahMuda,
+                  onTap: () => context.go('/admin/reports'),
+                ),
+                _buildActionTile(
+                  icon: Icons.people_outline_rounded,
+                  label: 'Pengguna',
+                  subtitle: 'ACC Operator',
+                  tintColor: AppColors.merahSosro,
+                  tintBg: AppColors.merahMuda,
+                  onTap: () => context.go('/admin/users'),
+                ),
+                _buildActionTile(
+                  icon: Icons.account_balance_wallet_outlined,
+                  label: 'Saldo Awal',
+                  subtitle: 'Opname Stok',
+                  tintColor: AppColors.merahSosro,
+                  tintBg: AppColors.merahMuda,
+                  onTap: () => context.go('/admin/settings'),
+                ),
+              ],
+            );
+          },
         ),
         const SizedBox(height: 22),
 
@@ -478,14 +568,20 @@ class AdminDashboardScreen extends ConsumerWidget {
             decoration: BoxDecoration(
               color: AppColors.kuningMarkaMuda,
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppColors.kuningMarka.withValues(alpha: 0.4)),
+              border: Border.all(
+                color: AppColors.kuningMarka.withValues(alpha: 0.4),
+              ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.warning_amber_rounded, color: AppColors.teksPeringatan, size: 20),
+                    const Icon(
+                      Icons.warning_amber_rounded,
+                      color: AppColors.teksPeringatan,
+                      size: 20,
+                    ),
                     const SizedBox(width: 8),
                     Text(
                       'Peringatan: ${data.lowStock.length} Varian Stok Menipis',
@@ -503,7 +599,10 @@ class AdminDashboardScreen extends ConsumerWidget {
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(
                       '• ${item.name}: sisa ${NumberFormatter.formatNumber(item.stockBoxes)} dus (Batas Minimum: ${NumberFormatter.formatNumber(item.minStockBoxes)} dus)',
-                      style: const TextStyle(fontSize: 12, color: AppColors.teksPeringatan),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.teksPeringatan,
+                      ),
                     ),
                   );
                 }),
@@ -526,9 +625,13 @@ class AdminDashboardScreen extends ConsumerWidget {
               ),
             ),
             InkWell(
-              onTap: () => context.go('/admin/products'),
+              onTap: isBrandNew
+                  ? () => context.go('/admin/products')
+                  : showAllPhysicalStock,
               child: Text(
-                isBrandNew ? '+ Tambah' : '${data.stockByProduct.length} Produk >',
+                isBrandNew
+                    ? '+ Tambah'
+                    : 'Lihat Semua (${data.stockByProduct.length}) >',
                 style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
@@ -556,7 +659,11 @@ class AdminDashboardScreen extends ConsumerWidget {
                     color: AppColors.merahMuda,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.inventory_2_outlined, color: AppColors.merahSosro, size: 36),
+                  child: const Icon(
+                    Icons.inventory_2_outlined,
+                    color: AppColors.merahSosro,
+                    size: 36,
+                  ),
                 ),
                 const SizedBox(height: 12),
                 const Text(
@@ -586,7 +693,15 @@ class AdminDashboardScreen extends ConsumerWidget {
             ),
           )
         else
-          ...data.stockByProduct.take(5).map((summary) => _buildModernStockCard(summary)),
+          ...data.stockByProduct
+              .take(5)
+              .map(
+                (summary) => _buildModernStockCard(
+                  context,
+                  summary,
+                  productImages[summary.productId],
+                ),
+              ),
         const SizedBox(height: 20),
 
         // 6. Aktivitas Sistem Terkini (Gaya "Project Feed" pada referensi)
@@ -626,7 +741,11 @@ class AdminDashboardScreen extends ConsumerWidget {
             ),
             child: const Row(
               children: [
-                Icon(Icons.verified_outlined, color: Color(0xFF15803D), size: 20),
+                Icon(
+                  Icons.verified_outlined,
+                  color: Color(0xFF15803D),
+                  size: 20,
+                ),
                 SizedBox(width: 12),
                 Expanded(
                   child: Text(
@@ -638,7 +757,9 @@ class AdminDashboardScreen extends ConsumerWidget {
             ),
           )
         else
-          ...data.recentActivity.take(4).map((activity) => _buildModernActivityItem(activity)),
+          ...data.recentActivity
+              .take(4)
+              .map((activity) => _buildModernActivityItem(activity)),
       ],
     );
   }
@@ -682,16 +803,19 @@ class AdminDashboardScreen extends ConsumerWidget {
               child: Icon(icon, size: 20, color: iconColor),
             ),
             const SizedBox(height: 12),
-            Text(
-              value,
-              style: const TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
-                color: AppColors.tinta,
-                letterSpacing: -0.3,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.tinta,
+                  letterSpacing: -0.3,
+                ),
+                maxLines: 1,
               ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
             ),
             const SizedBox(height: 2),
             Text(
@@ -702,14 +826,26 @@ class AdminDashboardScreen extends ConsumerWidget {
                 color: AppColors.abuTinta,
               ),
             ),
-            Text(
-              subtitle,
-              style: const TextStyle(
-                fontSize: 10.5,
-                color: Color(0xFF94A3B8),
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    subtitle,
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      color: Color(0xFF94A3B8),
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (onTap != null)
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 15,
+                    color: Color(0xFF94A3B8),
+                  ),
+              ],
             ),
           ],
         ),
@@ -717,54 +853,441 @@ class AdminDashboardScreen extends ConsumerWidget {
     );
   }
 
-  // Komponen Kartu Grafik Analitik 7 Hari
-  Widget _buildAnalyticsCard(List<DayTrend> trends) {
-    final now = DateTime.now();
-    final List<String> dayLabels = [];
-    final List<BarChartGroupData> barGroups = [];
-    double maxY = 50;
-
-    const dayNames = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
-
-    for (int i = 6; i >= 0; i--) {
-      final targetDate = now.subtract(Duration(days: i));
-      final label = dayNames[targetDate.weekday - 1];
-      dayLabels.add(label);
-
-      final matching = trends.cast<DayTrend?>().firstWhere(
-            (t) =>
-                t != null &&
-                t.date.year == targetDate.year &&
-                t.date.month == targetDate.month &&
-                t.date.day == targetDate.day,
-            orElse: () => null,
-          );
-
-      final inQty = (matching?.inBoxes ?? 0).toDouble();
-      final outQty = (matching?.outBoxes ?? 0).toDouble();
-
-      if (inQty > maxY) maxY = inQty * 1.2;
-      if (outQty > maxY) maxY = outQty * 1.2;
-
-      barGroups.add(
-        BarChartGroupData(
-          x: 6 - i,
-          barRods: [
-            BarChartRodData(
-              toY: inQty,
-              color: AppColors.merahSosro,
-              width: 9,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
-            ),
-            BarChartRodData(
-              toY: outQty,
-              color: const Color(0xFFE11D48),
-              width: 9,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+  // Komponen Action Tile Cepat
+  Widget _buildActionTile({
+    required IconData icon,
+    required String label,
+    required String subtitle,
+    required Color tintColor,
+    required Color tintBg,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.02),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
             ),
           ],
         ),
-      );
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(7),
+              decoration: BoxDecoration(
+                color: tintBg,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, color: tintColor, size: 18),
+            ),
+            const SizedBox(height: 5),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.tinta,
+                ),
+                textAlign: TextAlign.center,
+                maxLines: 1,
+              ),
+            ),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                subtitle,
+                style: const TextStyle(fontSize: 9, color: Color(0xFF94A3B8)),
+                textAlign: TextAlign.center,
+                maxLines: 1,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Komponen Kartu Stok Produk Modern (bisa diklik untuk rincian fisik)
+  Widget _buildModernStockCard(
+    BuildContext context,
+    StockSummary summary, [
+    String? imageUrl,
+  ]) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () {
+            StockDetailSheet.show(
+              context,
+              items: [summary],
+              productImages: {summary.productId: imageUrl},
+              title: summary.name,
+              subtitle:
+                  '${NumberFormatter.formatNumber(summary.stockBoxes)} dus • ${summary.fullPallets} palet utuh',
+            );
+          },
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: summary.isLowStock
+                    ? AppColors.kuningMarka
+                    : const Color(0xFFE2E8F0),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.02),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    ProductThumbnail(
+                      imageUrl: imageUrl,
+                      productName: summary.name,
+                      width: 44,
+                      height: 44,
+                      borderRadius: 10,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              summary.code,
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.tinta,
+                                fontFamily: 'monospace',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            summary.name,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.tinta,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          '${NumberFormatter.formatNumber(summary.stockBoxes)} Dus',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: summary.isLowStock
+                                ? AppColors.kuningMarka
+                                : AppColors.merahSosro,
+                          ),
+                        ),
+                        if (summary.isLowStock)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.kuningMarkaMuda,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: const Text(
+                              'Stok Menipis',
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                color: AppColors.teksPeringatan,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Ekuivalen: ${summary.fullPallets} palet + ${summary.looseRows} baris + ${summary.looseBoxes} dus',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.abuTinta,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Batas Min: ${summary.minStockBoxes} dus',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: Color(0xFF94A3B8),
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          size: 16,
+                          color: Color(0xFF94A3B8),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Komponen Riwayat Aktivitas Modern
+  Widget _buildModernActivityItem(ActivityLog activity) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 16,
+            backgroundColor: AppColors.merahMuda,
+            child: const Icon(
+              Icons.person_outline_rounded,
+              size: 18,
+              color: AppColors.merahSosro,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      activity.actorNameSnapshot,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.tinta,
+                      ),
+                    ),
+                    Text(
+                      DateFormatter.formatDateTime(activity.createdAt),
+                      style: const TextStyle(
+                        fontSize: 10,
+                        color: Color(0xFF94A3B8),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  activity.description ?? activity.action,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppColors.abuTinta,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AdminAnalyticsCard extends ConsumerStatefulWidget {
+  final List<DayTrend> trends;
+
+  const _AdminAnalyticsCard({required this.trends});
+
+  @override
+  ConsumerState<_AdminAnalyticsCard> createState() =>
+      _AdminAnalyticsCardState();
+}
+
+class _AdminAnalyticsCardState extends ConsumerState<_AdminAnalyticsCard> {
+  bool _isMonthly = false;
+
+  static const _monthNames = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'Mei',
+    'Jun',
+    'Jul',
+    'Ags',
+    'Sep',
+    'Okt',
+    'Nov',
+    'Des',
+  ];
+  static const _dayNames = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final monthlyAsync = ref.watch(adminMonthlyTrendProvider);
+    final List<String> labels = [];
+    final List<BarChartGroupData> barGroups = [];
+    double maxY = 50;
+    int totalIn = 0;
+    int totalOut = 0;
+
+    if (!_isMonthly) {
+      // 1. Mode Mingguan (7 Hari Terakhir)
+      for (int i = 6; i >= 0; i--) {
+        final targetDate = now.subtract(Duration(days: i));
+        final label = _dayNames[targetDate.weekday - 1];
+        labels.add(label);
+
+        final matching = widget.trends.cast<DayTrend?>().firstWhere(
+          (t) =>
+              t != null &&
+              t.date.year == targetDate.year &&
+              t.date.month == targetDate.month &&
+              t.date.day == targetDate.day,
+          orElse: () => null,
+        );
+
+        final inQty = (matching?.inBoxes ?? 0).toDouble();
+        final outQty = (matching?.outBoxes ?? 0).toDouble();
+
+        totalIn += inQty.toInt();
+        totalOut += outQty.toInt();
+
+        if (inQty > maxY) maxY = inQty * 1.25;
+        if (outQty > maxY) maxY = outQty * 1.25;
+
+        barGroups.add(
+          BarChartGroupData(
+            x: 6 - i,
+            barRods: [
+              BarChartRodData(
+                toY: inQty,
+                color: AppColors.merahSosro,
+                width: 9,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(4),
+                ),
+              ),
+              BarChartRodData(
+                toY: outQty,
+                color: const Color(0xFFE11D48),
+                width: 9,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(4),
+                ),
+              ),
+            ],
+          ),
+        );
+      }
+    } else {
+      // 2. Mode Bulanan (6 Bulan Terakhir - Data Real dari Database)
+      final monthlyData =
+          monthlyAsync.valueOrNull ??
+          StockRepository.aggregateMonthlyTrends(
+            const [],
+            now: now,
+            monthCount: 6,
+          );
+
+      for (int idx = 0; idx < monthlyData.length; idx++) {
+        final item = monthlyData[idx];
+        final label = _monthNames[item.month - 1];
+        labels.add(label);
+
+        totalIn += item.inBoxes;
+        totalOut += item.outBoxes;
+
+        final inQty = item.inBoxes.toDouble();
+        final outQty = item.outBoxes.toDouble();
+
+        if (inQty > maxY) maxY = inQty * 1.25;
+        if (outQty > maxY) maxY = outQty * 1.25;
+
+        barGroups.add(
+          BarChartGroupData(
+            x: idx,
+            barRods: [
+              BarChartRodData(
+                toY: inQty,
+                color: AppColors.merahSosro,
+                width: 12,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(4),
+                ),
+              ),
+              BarChartRodData(
+                toY: outQty,
+                color: const Color(0xFFE11D48),
+                width: 12,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(4),
+                ),
+              ),
+            ],
+          ),
+        );
+      }
     }
 
     return Container(
@@ -787,43 +1310,64 @@ class AdminDashboardScreen extends ConsumerWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Analisis Mutasi Stok',
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.tinta,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Analisis Mutasi Stok',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.tinta,
+                      ),
                     ),
-                  ),
-                  Text(
-                    'Perbandingan arus dus masuk & keluar',
-                    style: TextStyle(fontSize: 11, color: AppColors.abuTinta),
-                  ),
-                ],
+                    Text(
+                      _isMonthly
+                          ? (monthlyAsync.isLoading
+                                ? 'Memuat data transaksi 6 bulan terakhir...'
+                                : 'Perbandingan akumulasi masuk & keluar per bulan')
+                          : 'Perbandingan arus harian masuk & keluar',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.abuTinta,
+                      ),
+                    ),
+                  ],
+                ),
               ),
+              const SizedBox(width: 8),
+
+              // Toggle Selector Mingguan & Bulanan (Requirement 7)
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: const Color(0xFFF1F5F9),
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Text(
-                  '7 Hari Terakhir',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.abuTinta,
-                  ),
+                padding: const EdgeInsets.all(3),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _buildPeriodPill(
+                      label: 'Mingguan',
+                      isActive: !_isMonthly,
+                      onTap: () => setState(() => _isMonthly = false),
+                    ),
+                    _buildPeriodPill(
+                      label: 'Bulanan',
+                      isActive: _isMonthly,
+                      onTap: () => setState(() => _isMonthly = true),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
           const SizedBox(height: 18),
+
+          // Visual Bar Chart
           SizedBox(
-            height: 145,
+            height: 155,
             child: BarChart(
               BarChartData(
                 alignment: BarChartAlignment.spaceAround,
@@ -834,26 +1378,43 @@ class AdminDashboardScreen extends ConsumerWidget {
                     getTooltipColor: (_) => AppColors.tinta,
                     getTooltipItem: (group, groupIndex, rod, rodIndex) {
                       final isIncoming = rodIndex == 0;
+                      final idx = group.x.toInt();
+                      final label = (idx >= 0 && idx < labels.length)
+                          ? labels[idx]
+                          : '';
                       return BarTooltipItem(
-                        '${isIncoming ? "Masuk" : "Keluar"}: ${rod.toY.toInt()} dus',
-                        const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
+                        '$label • ${isIncoming ? "Masuk" : "Keluar"}: ${NumberFormatter.formatNumber(rod.toY.toInt())} dus',
+                        const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
                       );
                     },
                   ),
                 ),
                 titlesData: FlTitlesData(
                   show: true,
-                  topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                  topTitles: const AxisTitles(
+                    sideTitles: SideTitles(showTitles: false),
+                  ),
+                  rightTitles: const AxisTitles(
+                    sideTitles: SideTitles(showTitles: false),
+                  ),
                   leftTitles: AxisTitles(
                     sideTitles: SideTitles(
                       showTitles: true,
-                      reservedSize: 28,
+                      reservedSize: 32,
                       getTitlesWidget: (value, meta) {
                         if (value == 0) return const SizedBox.shrink();
                         return Text(
-                          value >= 1000 ? '${(value / 1000).toStringAsFixed(0)}k' : '${value.toInt()}',
-                          style: const TextStyle(fontSize: 9, color: AppColors.abuTinta),
+                          value >= 1000
+                              ? '${(value / 1000).toStringAsFixed(1)}k'
+                              : '${value.toInt()}',
+                          style: const TextStyle(
+                            fontSize: 9,
+                            color: AppColors.abuTinta,
+                          ),
                         );
                       },
                     ),
@@ -863,12 +1424,18 @@ class AdminDashboardScreen extends ConsumerWidget {
                       showTitles: true,
                       getTitlesWidget: (value, meta) {
                         final idx = value.toInt();
-                        if (idx < 0 || idx >= dayLabels.length) return const SizedBox.shrink();
+                        if (idx < 0 || idx >= labels.length) {
+                          return const SizedBox.shrink();
+                        }
                         return Padding(
                           padding: const EdgeInsets.only(top: 6),
                           child: Text(
-                            dayLabels[idx],
-                            style: const TextStyle(fontSize: 10, color: AppColors.abuTinta, fontWeight: FontWeight.w600),
+                            labels[idx],
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: AppColors.abuTinta,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         );
                       },
@@ -878,26 +1445,67 @@ class AdminDashboardScreen extends ConsumerWidget {
                 gridData: FlGridData(
                   show: true,
                   drawVerticalLine: false,
-                  getDrawingHorizontalLine: (value) => const FlLine(
-                    color: Color(0xFFF1F5F9),
-                    strokeWidth: 1,
-                  ),
+                  getDrawingHorizontalLine: (value) =>
+                      const FlLine(color: Color(0xFFF1F5F9), strokeWidth: 1),
                 ),
                 borderData: FlBorderData(show: false),
                 barGroups: barGroups,
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
+
+          // Legend and Total Summary
           Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _buildLegendPill(color: AppColors.merahSosro, label: 'Stok Masuk'),
-              const SizedBox(width: 14),
-              _buildLegendPill(color: const Color(0xFFE11D48), label: 'Stok Keluar'),
+              Row(
+                children: [
+                  _buildLegendPill(color: AppColors.merahSosro, label: 'Masuk'),
+                  const SizedBox(width: 12),
+                  _buildLegendPill(
+                    color: const Color(0xFFE11D48),
+                    label: 'Keluar',
+                  ),
+                ],
+              ),
+              Text(
+                'Total: ${NumberFormatter.formatNumber(totalIn)} M / ${NumberFormatter.formatNumber(totalOut)} K',
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.tinta,
+                ),
+              ),
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildPeriodPill({
+    required String label,
+    required bool isActive,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: isActive ? AppColors.merahSosro : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.bold,
+            color: isActive ? Colors.white : AppColors.abuTinta,
+          ),
+        ),
       ),
     );
   }
@@ -914,227 +1522,13 @@ class AdminDashboardScreen extends ConsumerWidget {
         const SizedBox(width: 6),
         Text(
           label,
-          style: const TextStyle(fontSize: 11, color: AppColors.abuTinta, fontWeight: FontWeight.w600),
+          style: const TextStyle(
+            fontSize: 11,
+            color: AppColors.abuTinta,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ],
-    );
-  }
-
-  // Komponen Action Tile Cepat
-  Widget _buildActionTile({
-    required IconData icon,
-    required String label,
-    required String subtitle,
-    required Color tintColor,
-    required Color tintBg,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.02),
-              blurRadius: 6,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Column(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: tintBg,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(icon, color: tintColor, size: 20),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                color: AppColors.tinta,
-              ),
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            Text(
-              subtitle,
-              style: const TextStyle(
-                fontSize: 9.5,
-                color: Color(0xFF94A3B8),
-              ),
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // Komponen Kartu Stok Produk Modern
-  Widget _buildModernStockCard(StockSummary summary) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: summary.isLowStock ? AppColors.kuningMarka : const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF1F5F9),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        summary.code,
-                        style: const TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.tinta,
-                          fontFamily: 'monospace',
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      summary.name,
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.tinta,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    '${NumberFormatter.formatNumber(summary.stockBoxes)} Dus',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      color: summary.isLowStock ? AppColors.kuningMarka : AppColors.merahSosro,
-                    ),
-                  ),
-                  if (summary.isLowStock)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: AppColors.kuningMarkaMuda,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: const Text(
-                        'Stok Menipis',
-                        style: TextStyle(fontSize: 9.5, color: AppColors.teksPeringatan, fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          const Divider(height: 1, color: Color(0xFFF1F5F9)),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Ekuivalen: ${summary.fullPallets} palet + ${summary.looseRows} baris + ${summary.looseBoxes} dus',
-                style: const TextStyle(fontSize: 11, color: AppColors.abuTinta),
-              ),
-              Text(
-                'Batas Min: ${summary.minStockBoxes} dus',
-                style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  // Komponen Riwayat Aktivitas Modern
-  Widget _buildModernActivityItem(ActivityLog activity) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 16,
-            backgroundColor: AppColors.merahMuda,
-            child: const Icon(Icons.person_outline_rounded, size: 18, color: AppColors.merahSosro),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      activity.actorNameSnapshot,
-                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.tinta),
-                    ),
-                    Text(
-                      DateFormatter.formatDateTime(activity.createdAt),
-                      style: const TextStyle(fontSize: 10, color: Color(0xFF94A3B8)),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  activity.description ?? activity.action,
-                  style: const TextStyle(fontSize: 11.5, color: AppColors.abuTinta),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

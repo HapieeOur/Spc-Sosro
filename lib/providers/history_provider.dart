@@ -40,42 +40,50 @@ class HistoryFilterState {
   }
 }
 
-final historyFilterProvider = StateProvider.autoDispose<HistoryFilterState>((ref) {
+final historyFilterProvider = StateProvider.autoDispose<HistoryFilterState>((
+  ref,
+) {
   return const HistoryFilterState();
 });
 
-final transactionHistoryProvider = FutureProvider.autoDispose<List<StockTransaction>>((ref) async {
-  final repo = ref.watch(transactionRepositoryProvider);
-  final filter = ref.watch(historyFilterProvider);
+/// Riwayat transaksi khusus satu produk (dipakai di Master Produk admin).
+final productTransactionsProvider = FutureProvider.autoDispose
+    .family<List<StockTransaction>, String>((ref, productId) async {
+      final repo = ref.watch(transactionRepositoryProvider);
+      return repo.fetchTransactionsByProduct(productId);
+    });
 
-  final transactions = await repo.fetchTransactions(
-    startDate: filter.startDate,
-    endDate: filter.endDate,
-    type: filter.type,
-    status: filter.status,
-    operatorId: filter.operatorId,
-  );
+final transactionHistoryProvider =
+    FutureProvider.autoDispose<List<StockTransaction>>((ref) async {
+      final repo = ref.watch(transactionRepositoryProvider);
+      final filter = ref.watch(historyFilterProvider);
 
-  if (filter.searchQuery.isEmpty) return transactions;
+      final transactions = await repo.fetchTransactions(
+        startDate: filter.startDate,
+        endDate: filter.endDate,
+        type: filter.type,
+        status: filter.status,
+        operatorId: filter.operatorId,
+      );
 
-  final q = filter.searchQuery.toLowerCase();
-  return transactions.where((t) {
-    return t.transactionNo.toLowerCase().contains(q) ||
-        (t.note?.toLowerCase().contains(q) ?? false) ||
-        t.operatorNameSnapshot.toLowerCase().contains(q);
-  }).toList();
-});
+      if (filter.searchQuery.isEmpty) return transactions;
 
-final dailyStockReportProvider = FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
-  final repo = ref.watch(stockRepositoryProvider);
-  final filter = ref.watch(historyFilterProvider);
+      final q = filter.searchQuery.toLowerCase();
+      return transactions.where((t) {
+        return t.transactionNo.toLowerCase().contains(q) ||
+            (t.note?.toLowerCase().contains(q) ?? false) ||
+            t.operatorNameSnapshot.toLowerCase().contains(q);
+      }).toList();
+    });
 
-  final now = DateTime.now();
-  final start = filter.startDate ?? DateTime(now.year, now.month, 1);
-  final end = filter.endDate ?? now;
+final dailyStockReportProvider =
+    FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
+      final repo = ref.watch(stockRepositoryProvider);
+      final filter = ref.watch(historyFilterProvider);
 
-  return repo.getDailyStockReport(
-    startDate: start,
-    endDate: end,
-  );
-});
+      final now = DateTime.now();
+      final start = filter.startDate ?? DateTime(now.year, now.month, 1);
+      final end = filter.endDate ?? now;
+
+      return repo.getDailyStockReport(startDate: start, endDate: end);
+    });

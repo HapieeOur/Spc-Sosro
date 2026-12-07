@@ -4,6 +4,7 @@ import 'package:spc_sosro/core/constants/app_constants.dart';
 import 'package:spc_sosro/core/errors/app_exception.dart';
 import 'package:spc_sosro/core/utils/quantity_calculator.dart';
 import 'package:spc_sosro/models/product.dart';
+import 'package:spc_sosro/models/warehouse_location.dart';
 import 'package:spc_sosro/repositories/transaction_repository.dart';
 
 class TransactionFormLine {
@@ -48,6 +49,8 @@ class TransactionFormLine {
 class TransactionFormState {
   final TransactionType type;
   final String note;
+  final DateTime? transactionDate;
+  final WarehouseLocation? selectedLocation;
   final List<TransactionFormLine> lines;
   final String clientRequestId;
   final bool isLoading;
@@ -57,6 +60,8 @@ class TransactionFormState {
   const TransactionFormState({
     required this.type,
     this.note = '',
+    this.transactionDate,
+    this.selectedLocation,
     required this.lines,
     required this.clientRequestId,
     this.isLoading = false,
@@ -72,6 +77,9 @@ class TransactionFormState {
   TransactionFormState copyWith({
     TransactionType? type,
     String? note,
+    DateTime? transactionDate,
+    WarehouseLocation? selectedLocation,
+    bool clearLocation = false,
     List<TransactionFormLine>? lines,
     String? clientRequestId,
     bool? isLoading,
@@ -81,6 +89,8 @@ class TransactionFormState {
     return TransactionFormState(
       type: type ?? this.type,
       note: note ?? this.note,
+      transactionDate: transactionDate ?? this.transactionDate,
+      selectedLocation: clearLocation ? null : (selectedLocation ?? this.selectedLocation),
       lines: lines ?? this.lines,
       clientRequestId: clientRequestId ?? this.clientRequestId,
       isLoading: isLoading ?? this.isLoading,
@@ -100,12 +110,25 @@ class TransactionFormNotifier extends StateNotifier<TransactionFormState> {
   TransactionFormNotifier(this._repository, TransactionType type)
       : super(TransactionFormState(
           type: type,
+          transactionDate: DateTime.now(),
           lines: const [TransactionFormLine()],
           clientRequestId: const Uuid().v4(),
         ));
 
   void setNote(String note) {
     state = state.copyWith(note: note);
+  }
+
+  void setTransactionDate(DateTime date) {
+    state = state.copyWith(transactionDate: date);
+  }
+
+  void setSelectedLocation(WarehouseLocation? location) {
+    if (location == null) {
+      state = state.copyWith(clearLocation: true);
+    } else {
+      state = state.copyWith(selectedLocation: location);
+    }
   }
 
   void addLine() {
@@ -181,11 +204,20 @@ class TransactionFormNotifier extends StateNotifier<TransactionFormState> {
         };
       }).toList();
 
+      String? finalNote;
+      if (state.selectedLocation != null) {
+        final locStr = 'Lokasi: ${state.selectedLocation!.displayName} [${state.selectedLocation!.code}]';
+        finalNote = state.note.isNotEmpty ? '$locStr • ${state.note}' : locStr;
+      } else if (state.note.isNotEmpty) {
+        finalNote = state.note;
+      }
+
       final result = await _repository.createTransaction(
         type: state.type,
-        note: state.note.isEmpty ? null : state.note,
+        note: finalNote,
         clientRequestId: state.clientRequestId,
         items: items,
+        transactionDate: state.transactionDate,
       );
 
       state = state.copyWith(
@@ -203,6 +235,7 @@ class TransactionFormNotifier extends StateNotifier<TransactionFormState> {
   void reset() {
     state = TransactionFormState(
       type: state.type,
+      transactionDate: DateTime.now(),
       lines: const [TransactionFormLine()],
       clientRequestId: const Uuid().v4(),
     );

@@ -16,3 +16,8 @@ final stockSummaryProvider = FutureProvider.autoDispose<List<StockSummary>>((ref
   final repo = ref.watch(stockRepositoryProvider);
   return repo.getStockSummary();
 });
+
+final adminMonthlyTrendProvider = FutureProvider.autoDispose<List<MonthTrend>>((ref) async {
+  final repo = ref.watch(stockRepositoryProvider);
+  return repo.getMonthlyTrends(months: 6);
+});

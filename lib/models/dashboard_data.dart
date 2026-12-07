@@ -29,6 +29,20 @@ class DayTrend {
   }
 }
 
+class MonthTrend {
+  final int year;
+  final int month;
+  final int inBoxes;
+  final int outBoxes;
+
+  const MonthTrend({
+    required this.year,
+    required this.month,
+    required this.inBoxes,
+    required this.outBoxes,
+  });
+}
+
 class DashboardData {
   final int todayInBoxes;
   final int todayOutBoxes;

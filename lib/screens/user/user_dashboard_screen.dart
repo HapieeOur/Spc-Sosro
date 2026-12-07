@@ -7,9 +7,11 @@ import 'package:spc_sosro/core/utils/number_formatter.dart';
 import 'package:spc_sosro/models/stock_summary.dart';
 import 'package:spc_sosro/providers/auth_provider.dart';
 import 'package:spc_sosro/providers/dashboard_provider.dart';
+import 'package:spc_sosro/providers/products_provider.dart';
 import 'package:spc_sosro/widgets/empty_state.dart';
 import 'package:spc_sosro/widgets/loading_view.dart';
 import 'package:spc_sosro/widgets/pallet_meter.dart';
+import 'package:spc_sosro/widgets/product_thumbnail.dart';
 
 final userStockSearchQueryProvider = StateProvider.autoDispose<String>((ref) => '');
 
@@ -29,6 +31,11 @@ class UserDashboardScreen extends ConsumerWidget {
     final profile = ref.watch(currentProfileProvider);
     final dashboardAsync = ref.watch(dashboardProvider);
     final stockSummariesAsync = ref.watch(stockSummaryProvider);
+    final productsAsync = ref.watch(activeProductsProvider);
+    final productImages = productsAsync.maybeWhen(
+      data: (list) => {for (final p in list) p.id: p.imageUrl},
+      orElse: () => <String, String?>{},
+    );
     final searchQuery = ref.watch(userStockSearchQueryProvider).toLowerCase().trim();
 
     return Scaffold(
@@ -180,6 +187,7 @@ class UserDashboardScreen extends ConsumerWidget {
                                     color: AppColors.daun,
                                     bgColor: AppColors.daunMuda,
                                     icon: Icons.arrow_downward_rounded,
+                                    onTap: () => context.push('/user/history?type=in'),
                                   ),
                                 ),
                                 const SizedBox(width: 12),
@@ -191,6 +199,7 @@ class UserDashboardScreen extends ConsumerWidget {
                                     color: AppColors.merahSosro,
                                     bgColor: AppColors.merahMuda,
                                     icon: Icons.arrow_upward_rounded,
+                                    onTap: () => context.push('/user/history?type=out'),
                                   ),
                                 ),
                               ],
@@ -291,7 +300,8 @@ class UserDashboardScreen extends ConsumerWidget {
                             itemCount: list.length,
                             separatorBuilder: (_, index) => const SizedBox(height: 12),
                             itemBuilder: (context, idx) {
-                              return _buildProductStockCard(list[idx]);
+                              final item = list[idx];
+                              return _buildProductStockCard(item, productImages[item.productId]);
                             },
                           );
                         },
@@ -384,65 +394,76 @@ class UserDashboardScreen extends ConsumerWidget {
     required Color color,
     required Color bgColor,
     required IconData icon,
+    VoidCallback? onTap,
   }) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.garis),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.abuTinta,
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: bgColor,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Icon(icon, size: 16, color: color),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            '${NumberFormatter.formatNumber(boxes)} Dus',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-              color: color,
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.garis),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.02),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
             ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            '≈ ${NumberFormatter.formatDecimal(pallets)} Palet',
-            style: const TextStyle(fontSize: 11, color: AppColors.abuTinta),
-          ),
-        ],
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.abuTinta,
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: bgColor,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Icon(icon, size: 16, color: color),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '${NumberFormatter.formatNumber(boxes)} Dus',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w900,
+                color: color,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  '≈ ${NumberFormatter.formatDecimal(pallets)} Palet',
+                  style: const TextStyle(fontSize: 11, color: AppColors.abuTinta),
+                ),
+                Icon(Icons.arrow_forward_ios_rounded, size: 10, color: color.withValues(alpha: 0.6)),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildProductStockCard(StockSummary stock) {
+  Widget _buildProductStockCard(StockSummary stock, [String? imageUrl]) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -463,30 +484,38 @@ class UserDashboardScreen extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Row 1: Code & Name + Stock Boxes
+          // Row 1: Thumbnail, Code & Name + Stock Boxes
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppColors.merahMuda,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  stock.code,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12,
-                    color: AppColors.merahSosro,
-                  ),
-                ),
+              ProductThumbnail(
+                imageUrl: imageUrl,
+                productName: stock.name,
+                width: 44,
+                height: 44,
+                borderRadius: 10,
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppColors.merahMuda,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        stock.code,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 10,
+                          color: AppColors.merahSosro,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 3),
                     Text(
                       stock.name,
                       style: const TextStyle(

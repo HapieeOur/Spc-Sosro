@@ -1,6 +1,7 @@
 import 'package:spc_sosro/core/errors/app_exception.dart';
 import 'package:spc_sosro/core/errors/error_mapper.dart';
 import 'package:spc_sosro/models/profile.dart';
+import 'package:spc_sosro/services/edge_function_service.dart';
 import 'package:spc_sosro/services/supabase_service.dart';
 
 class ProfileRepository {
@@ -46,11 +47,35 @@ class ProfileRepository {
     try {
       await SupabaseService.client.rpc(
         'admin_set_user_status',
-        params: {
-          'p_user_id': userId,
-          'p_is_active': isActive,
-        },
+        params: {'p_user_id': userId, 'p_is_active': isActive},
       );
+    } catch (e) {
+      throw ErrorMapper.mapSupabaseError(e);
+    }
+  }
+
+  /// Menghapus akun pengguna secara permanen.
+  ///
+  /// Urutan percobaan:
+  /// 1. Edge Function `admin-users` (menghapus auth user + profil).
+  /// 2. RPC `admin_delete_user` bila tersedia di database.
+  /// 3. Hapus baris profil sebagai fallback (akun tidak bisa login lagi).
+  Future<void> deleteUser({required String userId}) async {
+    try {
+      try {
+        await EdgeFunctionService().deleteUser(userId: userId);
+        return;
+      } catch (_) {}
+
+      try {
+        await SupabaseService.client.rpc(
+          'admin_delete_user',
+          params: {'p_user_id': userId},
+        );
+        return;
+      } catch (_) {}
+
+      await SupabaseService.client.from('profiles').delete().eq('id', userId);
     } catch (e) {
       throw ErrorMapper.mapSupabaseError(e);
     }
@@ -75,12 +100,15 @@ class ProfileRepository {
         );
       } catch (_) {
         // Fallback update langsung ke tabel profiles
-        await SupabaseService.client.from('profiles').update({
-          'full_name': fullName,
-          'role': role,
-          'is_active': isActive,
-          'updated_at': DateTime.now().toIso8601String(),
-        }).eq('id', userId);
+        await SupabaseService.client
+            .from('profiles')
+            .update({
+              'full_name': fullName,
+              'role': role,
+              'is_active': isActive,
+              'updated_at': DateTime.now().toIso8601String(),
+            })
+            .eq('id', userId);
       }
     } catch (e) {
       throw ErrorMapper.mapSupabaseError(e);

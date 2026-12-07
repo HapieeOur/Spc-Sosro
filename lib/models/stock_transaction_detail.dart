@@ -12,6 +12,9 @@ class StockTransactionDetail {
   final int looseBoxes;
   final int totalBoxes;
 
+  String get productName => productNameSnapshot;
+  String get productCode => productCodeSnapshot;
+
   const StockTransactionDetail({
     required this.id,
     required this.transactionId,

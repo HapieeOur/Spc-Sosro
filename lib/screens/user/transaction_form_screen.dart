@@ -1,17 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:spc_sosro/core/constants/app_constants.dart';
 import 'package:spc_sosro/core/theme/app_colors.dart';
 import 'package:spc_sosro/core/utils/date_formatter.dart';
 import 'package:spc_sosro/core/utils/number_formatter.dart';
+import 'package:spc_sosro/core/utils/transaction_filter.dart';
 import 'package:spc_sosro/models/product.dart';
 import 'package:spc_sosro/models/stock_summary.dart';
+import 'package:spc_sosro/models/warehouse_location.dart';
 import 'package:spc_sosro/providers/auth_provider.dart';
 import 'package:spc_sosro/providers/dashboard_provider.dart';
+import 'package:spc_sosro/providers/pallet_provider.dart';
 import 'package:spc_sosro/providers/products_provider.dart';
 import 'package:spc_sosro/providers/transaction_form_provider.dart';
 import 'package:spc_sosro/widgets/app_button.dart';
+import 'package:spc_sosro/widgets/product_thumbnail.dart';
+import 'package:spc_sosro/widgets/qr_code_widget.dart';
 
 class TransactionFormScreen extends ConsumerStatefulWidget {
   final TransactionType type;
@@ -26,12 +32,139 @@ class TransactionFormScreen extends ConsumerStatefulWidget {
 }
 
 class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
-  final _noteController = TextEditingController();
+  void _showLocationPicker(List<WarehouseLocation> locations) {
+    final searchController = TextEditingController();
+    String searchQuery = '';
 
-  @override
-  void dispose() {
-    _noteController.dispose();
-    super.dispose();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (sheetCtx, setSheetState) {
+            final filtered = filterLocations(locations, searchQuery);
+
+            return Container(
+              height: MediaQuery.of(context).size.height * 0.72,
+              decoration: const BoxDecoration(
+                color: AppColors.permukaan,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+              ),
+              child: Column(
+                children: [
+                  Container(
+                    margin: const EdgeInsets.only(top: 12, bottom: 8),
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.garis,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Pilih Lokasi Blok / Rak / Palet',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.tinta,
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: () => Navigator.pop(ctx),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                    child: TextField(
+                      controller: searchController,
+                      decoration: InputDecoration(
+                        hintText: 'Cari kode, blok, rak, atau palet...',
+                        hintStyle: const TextStyle(fontSize: 13, color: AppColors.abuTinta),
+                        prefixIcon: const Icon(Icons.search, size: 20, color: AppColors.abuTinta),
+                        suffixIcon: searchQuery.isNotEmpty
+                            ? IconButton(
+                                icon: const Icon(Icons.clear, size: 18, color: AppColors.abuTinta),
+                                onPressed: () {
+                                  searchController.clear();
+                                  setSheetState(() => searchQuery = '');
+                                },
+                              )
+                            : null,
+                        isDense: true,
+                        filled: true,
+                        fillColor: AppColors.kertas,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: const BorderSide(color: AppColors.garis),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: const BorderSide(color: AppColors.garis),
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                      ),
+                      onChanged: (val) => setSheetState(() => searchQuery = val),
+                    ),
+                  ),
+                  const Divider(height: 1, color: AppColors.garis),
+                  Expanded(
+                    child: filtered.isEmpty
+                        ? const Center(child: Text('Tidak ada data lokasi atau palet yang cocok'))
+                        : ListView.separated(
+                            itemCount: filtered.length,
+                            separatorBuilder: (_, unused) => const Divider(height: 1, color: AppColors.garis),
+                            itemBuilder: (context, idx) {
+                              final loc = filtered[idx];
+                              final isPallet = loc.id.startsWith('pallet-');
+                              return ListTile(
+                                leading: Container(
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.merahMuda,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Icon(
+                                    isPallet ? Icons.pallet : Icons.grid_view_rounded,
+                                    color: AppColors.merahSosro,
+                                    size: 20,
+                                  ),
+                                ),
+                                title: Text(
+                                  isPallet ? '${loc.code} • ${loc.displayName}' : loc.displayName,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 14,
+                                    color: AppColors.tinta,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  'Kode: ${loc.code}${loc.description != null ? " • ${loc.description}" : ""}',
+                                  style: const TextStyle(fontSize: 12, color: AppColors.abuTinta),
+                                ),
+                                onTap: () {
+                                  ref.read(transactionFormFamily(widget.type).notifier).setSelectedLocation(loc);
+                                  Navigator.pop(ctx);
+                                },
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   void _showProductPicker(int lineIndex, List<Product> products) {
@@ -87,23 +220,12 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                         itemBuilder: (context, idx) {
                           final product = products[idx];
                           return ListTile(
-                            leading: Container(
+                            leading: ProductThumbnail(
+                              imageUrl: product.imageUrl,
+                              productName: product.name,
                               width: 44,
                               height: 44,
-                              decoration: BoxDecoration(
-                                color: AppColors.merahMuda,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Center(
-                                child: Text(
-                                  product.code,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12,
-                                    color: AppColors.merahSosro,
-                                  ),
-                                ),
-                              ),
+                              borderRadius: 8,
                             ),
                             title: Text(
                               product.name,
@@ -225,10 +347,12 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text('Tanggal & Waktu:',
-                                    style: TextStyle(fontSize: 12, color: AppColors.abuTinta)),
                                 Text(
-                                  DateFormatter.formatDateTime(DateTime.now()),
+                                  isIn ? 'Tanggal Barang Masuk:' : 'Tanggal Transaksi:',
+                                  style: const TextStyle(fontSize: 12, color: AppColors.abuTinta),
+                                ),
+                                Text(
+                                  DateFormatter.formatDate(formState.transactionDate ?? DateTime.now()),
                                   style: const TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.bold,
@@ -251,24 +375,19 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                                 ),
                               ],
                             ),
-                            if (formState.note.isNotEmpty) ...[
+                            if (isIn && formState.selectedLocation != null) ...[
                               const SizedBox(height: 6),
                               Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
-                                  const Text('Catatan / No. SJ:',
+                                  const Text('Lokasi Penyimpanan:',
                                       style: TextStyle(fontSize: 12, color: AppColors.abuTinta)),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Text(
-                                      formState.note,
-                                      textAlign: TextAlign.end,
-                                      style: const TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                          color: AppColors.tinta),
-                                    ),
+                                  Text(
+                                    '${formState.selectedLocation!.displayName} (${formState.selectedLocation!.code})',
+                                    style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppColors.merahSosro),
                                   ),
                                 ],
                               ),
@@ -527,6 +646,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     final formState = ref.watch(transactionFormFamily(widget.type));
     final productsAsync = ref.watch(activeProductsProvider);
     final stockSummariesAsync = ref.watch(stockSummaryProvider);
+    final locationsAsync = ref.watch(combinedWarehouseLocationsProvider);
     final isIn = widget.type == TransactionType.stockIn;
 
     final stockMap = <String, StockSummary>{};
@@ -610,55 +730,250 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                       ),
                       const SizedBox(height: 16),
 
-                      // Input Catatan / No SJ
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.garis),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Referensi / Surat Jalan (Opsional)',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.tinta,
+                      if (isIn) ...[
+                        // Tanggal Barang Masuk (Input Sendiri)
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: AppColors.garis),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Row(
+                                    children: [
+                                      Icon(Icons.calendar_month_rounded, size: 18, color: AppColors.merahSosro),
+                                      SizedBox(width: 8),
+                                      Text(
+                                        'Tanggal Barang Masuk',
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.bold,
+                                          color: AppColors.tinta,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.merahMuda,
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: const Text(
+                                      'Input Sendiri',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppColors.merahSosro,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ),
-                            const SizedBox(height: 8),
-                            TextField(
-                              controller: _noteController,
-                              decoration: InputDecoration(
-                                hintText: 'Contoh: SJ-2026/04/8892 - Truk B 9123 SOS',
-                                hintStyle: const TextStyle(fontSize: 13, color: AppColors.abuTinta),
-                                isDense: true,
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                  borderSide: const BorderSide(color: AppColors.garis),
+                              const SizedBox(height: 10),
+                              InkWell(
+                                onTap: () async {
+                                  final current = formState.transactionDate ?? DateTime.now();
+                                  final picked = await showDatePicker(
+                                    context: context,
+                                    initialDate: current,
+                                    firstDate: DateTime(2020),
+                                    lastDate: DateTime(2035),
+                                    builder: (context, child) {
+                                      return Theme(
+                                        data: Theme.of(context).copyWith(
+                                          colorScheme: const ColorScheme.light(
+                                            primary: AppColors.merahSosro,
+                                            onPrimary: Colors.white,
+                                            onSurface: AppColors.tinta,
+                                          ),
+                                        ),
+                                        child: child!,
+                                      );
+                                    },
+                                  );
+                                  if (picked != null) {
+                                    ref
+                                        .read(transactionFormFamily(widget.type).notifier)
+                                        .setTransactionDate(picked);
+                                  }
+                                },
+                                borderRadius: BorderRadius.circular(10),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.kertas,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(color: AppColors.garis),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      const Icon(Icons.event, size: 20, color: AppColors.merahSosro),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          DateFormatter.formatDate(formState.transactionDate ?? DateTime.now()),
+                                          style: const TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.tinta,
+                                          ),
+                                        ),
+                                      ),
+                                      const Text(
+                                        'Ubah',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                          color: AppColors.merahSosro,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      const Icon(Icons.edit_calendar_rounded, size: 16, color: AppColors.merahSosro),
+                                    ],
+                                  ),
                                 ),
-                                enabledBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                  borderSide: const BorderSide(color: AppColors.garis),
-                                ),
-                                focusedBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                  borderSide: const BorderSide(color: AppColors.merahSosro, width: 1.5),
-                                ),
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                               ),
-                              onChanged: (val) {
-                                ref
-                                    .read(transactionFormFamily(widget.type).notifier)
-                                    .setNote(val);
-                              },
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
+                        const SizedBox(height: 14),
+
+                        // Lokasi Blok & Rak + QR Scanner
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: AppColors.garis),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Row(
+                                    children: [
+                                      Icon(Icons.warehouse_rounded, size: 18, color: AppColors.merahSosro),
+                                      SizedBox(width: 8),
+                                      Text(
+                                        'Lokasi Gudang (Blok & Rak)',
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.bold,
+                                          color: AppColors.tinta,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  // Button Pindai QR
+                                  ElevatedButton.icon(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: AppColors.merahSosro,
+                                      foregroundColor: Colors.white,
+                                      elevation: 0,
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                    ),
+                                    icon: const Icon(Icons.qr_code_scanner, size: 16),
+                                    label: const Text('Scan QR', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                                    onPressed: () {
+                                      final locations = locationsAsync.maybeWhen(
+                                        data: (list) => list,
+                                        orElse: () => <WarehouseLocation>[],
+                                      );
+                                      QrScanModal.show(
+                                        context,
+                                        locations: locations,
+                                        onLocationSelected: (loc) {
+                                          ref
+                                              .read(transactionFormFamily(widget.type).notifier)
+                                              .setSelectedLocation(loc);
+                                        },
+                                      );
+                                    },
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              InkWell(
+                                onTap: () {
+                                  final locations = locationsAsync.maybeWhen(
+                                    data: (list) => list,
+                                    orElse: () => <WarehouseLocation>[],
+                                  );
+                                  _showLocationPicker(locations);
+                                },
+                                borderRadius: BorderRadius.circular(10),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                  decoration: BoxDecoration(
+                                    color: formState.selectedLocation != null ? AppColors.merahMuda : AppColors.kertas,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: formState.selectedLocation != null ? AppColors.merahSosro.withValues(alpha: 0.5) : AppColors.garis,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.grid_view_rounded,
+                                        size: 20,
+                                        color: formState.selectedLocation != null ? AppColors.merahSosro : AppColors.abuTinta,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: formState.selectedLocation != null
+                                            ? Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    formState.selectedLocation!.displayName,
+                                                    style: const TextStyle(
+                                                      fontSize: 14,
+                                                      fontWeight: FontWeight.w800,
+                                                      color: AppColors.tinta,
+                                                    ),
+                                                  ),
+                                                  Text(
+                                                    'Kode: ${formState.selectedLocation!.code}',
+                                                    style: const TextStyle(fontSize: 11, color: AppColors.abuTinta),
+                                                  ),
+                                                ],
+                                              )
+                                            : const Text(
+                                                'Ketuk untuk memilih Blok & Rak...',
+                                                style: TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: AppColors.abuTinta,
+                                                ),
+                                              ),
+                                      ),
+                                      if (formState.selectedLocation != null)
+                                        IconButton(
+                                          icon: const Icon(Icons.close, size: 18, color: AppColors.bata),
+                                          onPressed: () {
+                                            ref.read(transactionFormFamily(widget.type).notifier).setSelectedLocation(null);
+                                          },
+                                        )
+                                      else
+                                        const Icon(Icons.arrow_drop_down, color: AppColors.abuTinta),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 20),
 
                       // Section Title & Counter
@@ -872,7 +1187,16 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.inventory_2_outlined, color: AppColors.merahSosro, size: 22),
+                  if (p != null)
+                    ProductThumbnail(
+                      imageUrl: p.imageUrl,
+                      productName: p.name,
+                      width: 32,
+                      height: 32,
+                      borderRadius: 6,
+                    )
+                  else
+                    const Icon(Icons.inventory_2_outlined, color: AppColors.merahSosro, size: 22),
                   const SizedBox(width: 12),
                   Expanded(
                     child: p == null
@@ -1026,22 +1350,101 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     required int max,
     required ValueChanged<int> onChanged,
   }) {
+    return _EditableStepperField(
+      label: label,
+      unit: unit,
+      value: value,
+      max: max,
+      onChanged: onChanged,
+    );
+  }
+}
+
+class _EditableStepperField extends StatefulWidget {
+  final String label;
+  final String unit;
+  final int value;
+  final int max;
+  final ValueChanged<int> onChanged;
+
+  const _EditableStepperField({
+    required this.label,
+    required this.unit,
+    required this.value,
+    required this.max,
+    required this.onChanged,
+  });
+
+  @override
+  State<_EditableStepperField> createState() => _EditableStepperFieldState();
+}
+
+class _EditableStepperFieldState extends State<_EditableStepperField> {
+  late TextEditingController _controller;
+  late FocusNode _focusNode;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: '${widget.value}');
+    _focusNode = FocusNode();
+    _focusNode.addListener(() {
+      if (!_focusNode.hasFocus) {
+        if (_controller.text.isEmpty) {
+          _controller.text = '0';
+          widget.onChanged(0);
+        } else {
+          final parsed = int.tryParse(_controller.text) ?? 0;
+          final clamped = parsed > widget.max ? widget.max : (parsed < 0 ? 0 : parsed);
+          _controller.text = '$clamped';
+          widget.onChanged(clamped);
+        }
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _EditableStepperField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.value != oldWidget.value && !_focusNode.hasFocus) {
+      _controller.text = '${widget.value}';
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  void _update(int newVal) {
+    final clamped = newVal > widget.max ? widget.max : (newVal < 0 ? 0 : newVal);
+    _controller.text = '$clamped';
+    widget.onChanged(clamped);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final val = widget.value;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          label,
+          widget.label,
           style: const TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w700,
             color: AppColors.tinta,
           ),
           maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
         Text(
-          unit,
+          widget.unit,
           style: const TextStyle(fontSize: 10, color: AppColors.abuTinta),
           maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
         const SizedBox(height: 6),
         Container(
@@ -1053,38 +1456,50 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
           child: Row(
             children: [
               InkWell(
-                onTap: value > 0 ? () => onChanged(value - 1) : null,
+                onTap: val > 0 ? () => _update(val - 1) : null,
                 borderRadius: const BorderRadius.horizontal(left: Radius.circular(8)),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
                   child: Icon(
                     Icons.remove,
                     size: 16,
-                    color: value > 0 ? AppColors.tinta : AppColors.garis,
+                    color: val > 0 ? AppColors.tinta : AppColors.garis,
                   ),
                 ),
               ),
               Expanded(
-                child: Center(
-                  child: Text(
-                    '$value',
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.tinta,
-                    ),
+                child: TextField(
+                  controller: _controller,
+                  focusNode: _focusNode,
+                  keyboardType: TextInputType.number,
+                  textAlign: TextAlign.center,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.tinta,
                   ),
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    border: InputBorder.none,
+                    contentPadding: EdgeInsets.symmetric(vertical: 6),
+                  ),
+                  onChanged: (text) {
+                    final parsed = int.tryParse(text) ?? 0;
+                    final clamped = parsed > widget.max ? widget.max : (parsed < 0 ? 0 : parsed);
+                    widget.onChanged(clamped);
+                  },
                 ),
               ),
               InkWell(
-                onTap: value < max ? () => onChanged(value + 1) : null,
+                onTap: val < widget.max ? () => _update(val + 1) : null,
                 borderRadius: const BorderRadius.horizontal(right: Radius.circular(8)),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
                   child: Icon(
                     Icons.add,
                     size: 16,
-                    color: value < max ? AppColors.tinta : AppColors.garis,
+                    color: val < widget.max ? AppColors.tinta : AppColors.garis,
                   ),
                 ),
               ),

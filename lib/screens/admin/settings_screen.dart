@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:spc_sosro/core/theme/app_colors.dart';
 import 'package:spc_sosro/core/utils/date_formatter.dart';
 import 'package:spc_sosro/core/utils/number_formatter.dart';
@@ -262,6 +263,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         actions: [
+          IconButton(
+            tooltip: 'Kelola Blok & Rak (QR Code)',
+            icon: const Icon(Icons.qr_code_2_rounded, color: AppColors.merahSosro, size: 24),
+            onPressed: () => context.push('/admin/locations'),
+          ),
           productsAsync.maybeWhen(
             data: (products) => IconButton(
               tooltip: 'Set Saldo Awal',

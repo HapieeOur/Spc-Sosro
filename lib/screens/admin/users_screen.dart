@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:spc_sosro/core/constants/app_constants.dart';
+import 'package:spc_sosro/core/errors/app_exception.dart';
 import 'package:spc_sosro/core/theme/app_colors.dart';
 import 'package:spc_sosro/core/utils/date_formatter.dart';
 import 'package:spc_sosro/core/utils/validators.dart';
@@ -12,7 +13,9 @@ import 'package:spc_sosro/widgets/empty_state.dart';
 import 'package:spc_sosro/widgets/error_view.dart';
 import 'package:spc_sosro/widgets/loading_view.dart';
 
-final allProfilesProvider = FutureProvider.autoDispose<List<Profile>>((ref) async {
+final allProfilesProvider = FutureProvider.autoDispose<List<Profile>>((
+  ref,
+) async {
   final repo = ref.watch(profileRepositoryProvider);
   return repo.fetchAllProfiles();
 });
@@ -85,6 +88,70 @@ class _UsersScreenState extends ConsumerState<UsersScreen>
     }
   }
 
+  Future<void> _handleDeleteUser(Profile user) async {
+    final current = ref.read(currentProfileProvider);
+    if (current?.id == user.id) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Anda tidak dapat menghapus akun yang sedang digunakan.',
+          ),
+          backgroundColor: AppColors.bata,
+        ),
+      );
+      return;
+    }
+
+    final profiles =
+        ref.read(allProfilesProvider).valueOrNull ?? const <Profile>[];
+    final adminCount = profiles.where((p) => p.role == AppRole.admin).length;
+    if (user.role == AppRole.admin && profiles.isNotEmpty && adminCount <= 1) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Akun admin terakhir tidak boleh dihapus. Tambahkan admin lain terlebih dahulu.',
+          ),
+          backgroundColor: AppColors.bata,
+        ),
+      );
+      return;
+    }
+
+    final confirmed = await ConfirmDialog.show(
+      context,
+      title: 'Hapus Akun Permanen',
+      message:
+          'Apakah Anda yakin ingin menghapus akun ${user.fullName} (${user.email})? '
+          'Akun akan dihapus permanen dan tidak bisa masuk lagi. Riwayat transaksi yang sudah tercatat tetap tersimpan.',
+      confirmText: 'Ya, Hapus Akun',
+      isDestructive: true,
+    );
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await ref.read(profileRepositoryProvider).deleteUser(userId: user.id);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Akun ${user.fullName} berhasil dihapus.'),
+            backgroundColor: AppColors.daun,
+          ),
+        );
+        ref.invalidate(allProfilesProvider);
+      }
+    } catch (e) {
+      if (mounted) {
+        final message = e is AppException ? e.message : e.toString();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal menghapus akun: $message'),
+            backgroundColor: AppColors.bata,
+          ),
+        );
+      }
+    }
+  }
+
   void _showUserDetailSheet(Profile user) {
     showModalBottomSheet<void>(
       context: context,
@@ -92,6 +159,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen>
       backgroundColor: Colors.transparent,
       builder: (ctx) {
         final isAdmin = user.role == AppRole.admin;
+        final currentUserId = ref.read(currentProfileProvider)?.id;
         return Container(
           decoration: const BoxDecoration(
             color: AppColors.permukaan,
@@ -117,10 +185,14 @@ class _UsersScreenState extends ConsumerState<UsersScreen>
                 children: [
                   CircleAvatar(
                     radius: 24,
-                    backgroundColor: isAdmin ? AppColors.merahMuda : AppColors.kertas,
+                    backgroundColor: isAdmin
+                        ? AppColors.merahMuda
+                        : AppColors.kertas,
                     child: Icon(
                       isAdmin ? Icons.admin_panel_settings : Icons.person,
-                      color: isAdmin ? AppColors.merahSosro : AppColors.abuTinta,
+                      color: isAdmin
+                          ? AppColors.merahSosro
+                          : AppColors.abuTinta,
                       size: 26,
                     ),
                   ),
@@ -139,15 +211,23 @@ class _UsersScreenState extends ConsumerState<UsersScreen>
                         ),
                         Text(
                           user.email,
-                          style: const TextStyle(fontSize: 13, color: AppColors.abuTinta),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.abuTinta,
+                          ),
                         ),
                       ],
                     ),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
-                      color: user.isActive ? AppColors.daunMuda : AppColors.kuningMarkaMuda,
+                      color: user.isActive
+                          ? AppColors.daunMuda
+                          : AppColors.kuningMarkaMuda,
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
@@ -155,7 +235,9 @@ class _UsersScreenState extends ConsumerState<UsersScreen>
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
-                        color: user.isActive ? AppColors.daunTua : AppColors.teksPeringatan,
+                        color: user.isActive
+                            ? AppColors.daunTua
+                            : AppColors.teksPeringatan,
                       ),
                     ),
                   ),
@@ -169,7 +251,9 @@ class _UsersScreenState extends ConsumerState<UsersScreen>
               _buildDetailItem(
                 icon: Icons.badge_outlined,
                 title: 'Peran / Role',
-                value: isAdmin ? 'Administrator Gudang' : 'Operator Tally Lapangan',
+                value: isAdmin
+                    ? 'Administrator Gudang'
+                    : 'Operator Tally Lapangan',
               ),
               const SizedBox(height: 12),
               _buildDetailItem(
@@ -188,7 +272,8 @@ class _UsersScreenState extends ConsumerState<UsersScreen>
                 icon: Icons.lock_outline,
                 title: 'Kata Sandi (Password)',
                 value: '••••••••••••',
-                subtitle: 'Kata sandi dienkripsi otomatis oleh sistem autentikasi dan tidak dapat dilihat oleh siapa pun demi keamanan.',
+                subtitle:
+                    'Kata sandi dienkripsi otomatis oleh sistem autentikasi dan tidak dapat dilihat oleh siapa pun demi keamanan.',
                 valueColor: AppColors.abuTinta,
               ),
               const SizedBox(height: 24),
@@ -202,10 +287,15 @@ class _UsersScreenState extends ConsumerState<UsersScreen>
                         foregroundColor: AppColors.merahSosro,
                         side: const BorderSide(color: AppColors.merahSosro),
                         padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
                       ),
                       icon: const Icon(Icons.edit_outlined, size: 18),
-                      label: const Text('Edit Akun', style: TextStyle(fontWeight: FontWeight.bold)),
+                      label: const Text(
+                        'Edit Akun',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
                       onPressed: () {
                         Navigator.pop(ctx);
                         _showEditUserSheet(user);
@@ -220,10 +310,15 @@ class _UsersScreenState extends ConsumerState<UsersScreen>
                           backgroundColor: AppColors.daun,
                           foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
                         ),
                         icon: const Icon(Icons.check, size: 18),
-                        label: const Text('ACC Akun', style: TextStyle(fontWeight: FontWeight.bold)),
+                        label: const Text(
+                          'ACC Akun',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
                         onPressed: () {
                           Navigator.pop(ctx);
                           _handleSetUserStatus(user, true);
@@ -233,6 +328,33 @@ class _UsersScreenState extends ConsumerState<UsersScreen>
                   ],
                 ],
               ),
+              if (currentUserId != user.id) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: TextButton.icon(
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.bata,
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        side: BorderSide(
+                          color: AppColors.bata.withValues(alpha: 0.35),
+                        ),
+                      ),
+                    ),
+                    icon: const Icon(Icons.delete_forever_outlined, size: 18),
+                    label: const Text(
+                      'Hapus Akun Permanen',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _handleDeleteUser(user);
+                    },
+                  ),
+                ),
+              ],
             ],
           ),
         );
@@ -291,7 +413,11 @@ class _UsersScreenState extends ConsumerState<UsersScreen>
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
-                  style: const TextStyle(fontSize: 10.5, color: AppColors.abuTinta, height: 1.2),
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    color: AppColors.abuTinta,
+                    height: 1.2,
+                  ),
                 ),
               ],
             ],
@@ -330,7 +456,10 @@ class _UsersScreenState extends ConsumerState<UsersScreen>
                 indicatorColor: AppColors.merahSosro,
                 labelColor: AppColors.merahSosro,
                 unselectedLabelColor: AppColors.abuTinta,
-                labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                labelStyle: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                ),
                 tabs: [
                   Tab(
                     child: Row(
@@ -340,7 +469,10 @@ class _UsersScreenState extends ConsumerState<UsersScreen>
                         if (pendingCount > 0) ...[
                           const SizedBox(width: 6),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
                             decoration: BoxDecoration(
                               color: AppColors.merahSosro,
                               borderRadius: BorderRadius.circular(10),
@@ -377,7 +509,9 @@ class _UsersScreenState extends ConsumerState<UsersScreen>
           final pendingUsers = profiles.where((p) => !p.isActive).toList();
           final filteredAllUsers = profiles.where((p) {
             if (_searchQuery.isEmpty) return true;
-            return p.fullName.toLowerCase().contains(_searchQuery.toLowerCase()) ||
+            return p.fullName.toLowerCase().contains(
+                  _searchQuery.toLowerCase(),
+                ) ||
                 p.email.toLowerCase().contains(_searchQuery.toLowerCase());
           }).toList();
 
@@ -443,7 +577,9 @@ class _UsersScreenState extends ConsumerState<UsersScreen>
                       radius: 22,
                       backgroundColor: AppColors.merahMuda,
                       child: Text(
-                        user.fullName.isNotEmpty ? user.fullName[0].toUpperCase() : 'U',
+                        user.fullName.isNotEmpty
+                            ? user.fullName[0].toUpperCase()
+                            : 'U',
                         style: const TextStyle(
                           fontWeight: FontWeight.w800,
                           fontSize: 16,
@@ -484,11 +620,16 @@ class _UsersScreenState extends ConsumerState<UsersScreen>
                       ),
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         color: AppColors.merahMuda,
                         borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: AppColors.merahSosro.withValues(alpha: 0.2)),
+                        border: Border.all(
+                          color: AppColors.merahSosro.withValues(alpha: 0.2),
+                        ),
                       ),
                       child: const Text(
                         'Menunggu ACC',
@@ -512,10 +653,18 @@ class _UsersScreenState extends ConsumerState<UsersScreen>
                           foregroundColor: AppColors.tinta,
                           side: const BorderSide(color: Color(0xFFE2E8F0)),
                           padding: const EdgeInsets.symmetric(vertical: 10),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
                         ),
                         icon: const Icon(Icons.info_outline, size: 16),
-                        label: const Text('Detail & Edit', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                        label: const Text(
+                          'Detail & Edit',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                         onPressed: () => _showUserDetailSheet(user),
                       ),
                     ),
@@ -527,10 +676,18 @@ class _UsersScreenState extends ConsumerState<UsersScreen>
                           foregroundColor: Colors.white,
                           elevation: 0,
                           padding: const EdgeInsets.symmetric(vertical: 10),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
                         ),
                         icon: const Icon(Icons.check, size: 16),
-                        label: const Text('ACC Akun', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                        label: const Text(
+                          'ACC Akun',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                         onPressed: () => _handleSetUserStatus(user, true),
                       ),
                     ),
@@ -545,6 +702,8 @@ class _UsersScreenState extends ConsumerState<UsersScreen>
   }
 
   Widget _buildAllUsersTab(List<Profile> users) {
+    final currentUserId = ref.watch(currentProfileProvider)?.id;
+
     return Column(
       children: [
         // Search bar (Membulat seperti di referensi)
@@ -567,11 +726,22 @@ class _UsersScreenState extends ConsumerState<UsersScreen>
               controller: _searchController,
               decoration: InputDecoration(
                 hintText: 'Cari nama atau email pengguna...',
-                hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
-                prefixIcon: const Icon(Icons.search_rounded, color: AppColors.abuTinta, size: 20),
+                hintStyle: const TextStyle(
+                  fontSize: 13,
+                  color: Color(0xFF94A3B8),
+                ),
+                prefixIcon: const Icon(
+                  Icons.search_rounded,
+                  color: AppColors.abuTinta,
+                  size: 20,
+                ),
                 suffixIcon: _searchQuery.isNotEmpty
                     ? IconButton(
-                        icon: const Icon(Icons.clear, color: AppColors.abuTinta, size: 18),
+                        icon: const Icon(
+                          Icons.clear,
+                          color: AppColors.abuTinta,
+                          size: 18,
+                        ),
                         onPressed: () {
                           setState(() {
                             _searchController.clear();
@@ -581,7 +751,10 @@ class _UsersScreenState extends ConsumerState<UsersScreen>
                       )
                     : null,
                 border: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
               ),
               onChanged: (val) {
                 setState(() {
@@ -597,7 +770,8 @@ class _UsersScreenState extends ConsumerState<UsersScreen>
           child: users.isEmpty
               ? const EmptyState(
                   title: 'Pengguna Tidak Ditemukan',
-                  subtitle: 'Tidak ada data pengguna yang sesuai dengan pencarian.',
+                  subtitle:
+                      'Tidak ada data pengguna yang sesuai dengan pencarian.',
                   icon: Icons.person_off_outlined,
                 )
               : ListView.separated(
@@ -625,18 +799,24 @@ class _UsersScreenState extends ConsumerState<UsersScreen>
                         onTap: () => _showUserDetailSheet(user),
                         borderRadius: BorderRadius.circular(16),
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
                           child: Row(
                             children: [
                               CircleAvatar(
                                 radius: 20,
-                                backgroundColor:
-                                    isAdmin ? AppColors.merahMuda : const Color(0xFFF1F5F9),
+                                backgroundColor: isAdmin
+                                    ? AppColors.merahMuda
+                                    : const Color(0xFFF1F5F9),
                                 child: Icon(
                                   isAdmin
                                       ? Icons.admin_panel_settings
                                       : Icons.person_outline,
-                                  color: isAdmin ? AppColors.merahSosro : AppColors.abuTinta,
+                                  color: isAdmin
+                                      ? AppColors.merahSosro
+                                      : AppColors.abuTinta,
                                   size: 20,
                                 ),
                               ),
@@ -661,12 +841,16 @@ class _UsersScreenState extends ConsumerState<UsersScreen>
                                         const SizedBox(width: 6),
                                         Container(
                                           padding: const EdgeInsets.symmetric(
-                                              horizontal: 6, vertical: 1),
+                                            horizontal: 6,
+                                            vertical: 1,
+                                          ),
                                           decoration: BoxDecoration(
                                             color: isAdmin
                                                 ? AppColors.merahSosro
                                                 : const Color(0xFFF1F5F9),
-                                            borderRadius: BorderRadius.circular(4),
+                                            borderRadius: BorderRadius.circular(
+                                              4,
+                                            ),
                                           ),
                                           child: Text(
                                             isAdmin ? 'ADMIN' : 'OPERATOR',
@@ -696,9 +880,25 @@ class _UsersScreenState extends ConsumerState<UsersScreen>
                               // Tombol Edit
                               IconButton(
                                 tooltip: 'Edit Pengguna',
-                                icon: const Icon(Icons.edit_outlined, size: 20, color: AppColors.abuTinta),
+                                icon: const Icon(
+                                  Icons.edit_outlined,
+                                  size: 20,
+                                  color: AppColors.abuTinta,
+                                ),
                                 onPressed: () => _showEditUserSheet(user),
                               ),
+
+                              // Tombol Hapus Akun (tidak untuk akun sendiri)
+                              if (user.id != currentUserId)
+                                IconButton(
+                                  tooltip: 'Hapus Akun',
+                                  icon: const Icon(
+                                    Icons.delete_outline_rounded,
+                                    size: 20,
+                                    color: AppColors.bata,
+                                  ),
+                                  onPressed: () => _handleDeleteUser(user),
+                                ),
 
                               // Status & Switch (Merah-Putih)
                               if (!isAdmin) ...[
@@ -711,7 +911,9 @@ class _UsersScreenState extends ConsumerState<UsersScreen>
                               ] else ...[
                                 Container(
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 8, vertical: 4),
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
                                   decoration: BoxDecoration(
                                     color: AppColors.merahMuda,
                                     borderRadius: BorderRadius.circular(6),
@@ -744,10 +946,7 @@ class _EditUserSheet extends ConsumerStatefulWidget {
   final Profile user;
   final VoidCallback onSaved;
 
-  const _EditUserSheet({
-    required this.user,
-    required this.onSaved,
-  });
+  const _EditUserSheet({required this.user, required this.onSaved});
 
   @override
   ConsumerState<_EditUserSheet> createState() => _EditUserSheetState();
@@ -780,7 +979,9 @@ class _EditUserSheetState extends ConsumerState<_EditUserSheet> {
     setState(() => _isLoading = true);
 
     try {
-      await ref.read(profileRepositoryProvider).adminUpdateProfile(
+      await ref
+          .read(profileRepositoryProvider)
+          .adminUpdateProfile(
             userId: widget.user.id,
             fullName: _nameController.text.trim(),
             role: _selectedRole.name,
@@ -792,7 +993,9 @@ class _EditUserSheetState extends ConsumerState<_EditUserSheet> {
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Akun ${_nameController.text.trim()} berhasil diperbarui!'),
+            content: Text(
+              'Akun ${_nameController.text.trim()} berhasil diperbarui!',
+            ),
             backgroundColor: AppColors.daun,
           ),
         );
@@ -863,7 +1066,11 @@ class _EditUserSheetState extends ConsumerState<_EditUserSheet> {
               // Input Nama Lengkap
               const Text(
                 'Nama Lengkap',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.tinta),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.tinta,
+                ),
               ),
               const SizedBox(height: 6),
               TextFormField(
@@ -881,18 +1088,23 @@ class _EditUserSheetState extends ConsumerState<_EditUserSheet> {
                     borderSide: const BorderSide(color: AppColors.garis),
                   ),
                 ),
-                validator: (val) => Validators.validateRequired(val, fieldName: 'Nama Lengkap'),
+                validator: (val) =>
+                    Validators.validateRequired(val, fieldName: 'Nama Lengkap'),
               ),
               const SizedBox(height: 16),
 
               // Pilihan Role
               const Text(
                 'Peran / Role',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.tinta),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.tinta,
+                ),
               ),
               const SizedBox(height: 6),
               DropdownButtonFormField<AppRole>(
-                value: _selectedRole,
+                initialValue: _selectedRole,
                 decoration: InputDecoration(
                   filled: true,
                   fillColor: AppColors.kertas,
@@ -933,14 +1145,24 @@ class _EditUserSheetState extends ConsumerState<_EditUserSheet> {
                 child: SwitchListTile(
                   title: const Text(
                     'Status Akun Aktif',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.tinta),
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.tinta,
+                    ),
                   ),
                   subtitle: Text(
-                    _isActive ? 'Pengguna dapat masuk dan mencatat' : 'Pengguna diblokir / menunggu ACC',
-                    style: const TextStyle(fontSize: 11, color: AppColors.abuTinta),
+                    _isActive
+                        ? 'Pengguna dapat masuk dan mencatat'
+                        : 'Pengguna diblokir / menunggu ACC',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppColors.abuTinta,
+                    ),
                   ),
                   value: _isActive,
-                  activeColor: AppColors.daun,
+                  activeThumbColor: AppColors.daun,
+                  activeTrackColor: AppColors.daun.withValues(alpha: 0.5),
                   onChanged: (val) => setState(() => _isActive = val),
                 ),
               ),
@@ -952,16 +1174,26 @@ class _EditUserSheetState extends ConsumerState<_EditUserSheet> {
                 decoration: BoxDecoration(
                   color: AppColors.kuningMarkaMuda,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.kuningMarka.withValues(alpha: 0.3)),
+                  border: Border.all(
+                    color: AppColors.kuningMarka.withValues(alpha: 0.3),
+                  ),
                 ),
                 child: const Row(
                   children: [
-                    Icon(Icons.lock_outline, size: 18, color: AppColors.teksPeringatan),
+                    Icon(
+                      Icons.lock_outline,
+                      size: 18,
+                      color: AppColors.teksPeringatan,
+                    ),
                     SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         'Kata sandi dienkripsi aman dan tidak dapat dilihat atau diubah melalui menu ini.',
-                        style: TextStyle(fontSize: 11, color: AppColors.teksPeringatan, height: 1.3),
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: AppColors.teksPeringatan,
+                          height: 1.3,
+                        ),
                       ),
                     ),
                   ],

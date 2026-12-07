@@ -67,7 +67,7 @@ class StockTransaction {
       voidedBy: json['voided_by'] as String?,
       voidReason: json['void_reason'] as String?,
       createdAt: DateTime.parse(json['created_at'] as String),
-      details: (json['details'] as List<dynamic>?)
+      details: ((json['details'] ?? json['stock_transaction_details']) as List<dynamic>?)
               ?.map((e) => StockTransactionDetail.fromJson(
                   e as Map<String, dynamic>))
               .toList() ??

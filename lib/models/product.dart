@@ -7,6 +7,7 @@ class Product {
   final int boxesPerPallet;
   final int minStockBoxes;
   final bool isActive;
+  final String? imageUrl;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -19,6 +20,7 @@ class Product {
     required this.boxesPerPallet,
     required this.minStockBoxes,
     required this.isActive,
+    this.imageUrl,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -33,6 +35,7 @@ class Product {
       boxesPerPallet: json['boxes_per_pallet'] as int,
       minStockBoxes: json['min_stock_boxes'] as int,
       isActive: json['is_active'] as bool,
+      imageUrl: json['image_url'] as String?,
       createdAt: DateTime.parse(json['created_at'] as String),
       updatedAt: DateTime.parse(json['updated_at'] as String),
     );
@@ -48,8 +51,38 @@ class Product {
       'boxes_per_pallet': boxesPerPallet,
       'min_stock_boxes': minStockBoxes,
       'is_active': isActive,
+      'image_url': imageUrl,
       'created_at': createdAt.toIso8601String(),
       'updated_at': updatedAt.toIso8601String(),
     };
+  }
+
+  Product copyWith({
+    String? id,
+    String? code,
+    String? name,
+    int? rowsPerPallet,
+    int? boxesPerRow,
+    int? boxesPerPallet,
+    int? minStockBoxes,
+    bool? isActive,
+    String? imageUrl,
+    bool clearImage = false,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) {
+    return Product(
+      id: id ?? this.id,
+      code: code ?? this.code,
+      name: name ?? this.name,
+      rowsPerPallet: rowsPerPallet ?? this.rowsPerPallet,
+      boxesPerRow: boxesPerRow ?? this.boxesPerRow,
+      boxesPerPallet: boxesPerPallet ?? this.boxesPerPallet,
+      minStockBoxes: minStockBoxes ?? this.minStockBoxes,
+      isActive: isActive ?? this.isActive,
+      imageUrl: clearImage ? null : (imageUrl ?? this.imageUrl),
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
   }
 }

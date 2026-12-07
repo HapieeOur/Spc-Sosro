@@ -1,14 +1,42 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:spc_sosro/core/constants/app_constants.dart';
+import 'package:spc_sosro/core/errors/app_exception.dart';
 import 'package:spc_sosro/core/theme/app_colors.dart';
+import 'package:spc_sosro/core/utils/date_formatter.dart';
+import 'package:spc_sosro/core/utils/number_formatter.dart';
 import 'package:spc_sosro/core/utils/validators.dart';
 import 'package:spc_sosro/models/product.dart';
+import 'package:spc_sosro/models/stock_transaction_detail.dart';
+import 'package:spc_sosro/providers/history_provider.dart';
 import 'package:spc_sosro/providers/products_provider.dart';
 import 'package:spc_sosro/widgets/app_button.dart';
 import 'package:spc_sosro/widgets/app_text_field.dart';
+import 'package:spc_sosro/widgets/confirm_dialog.dart';
 import 'package:spc_sosro/widgets/empty_state.dart';
 import 'package:spc_sosro/widgets/error_view.dart';
 import 'package:spc_sosro/widgets/loading_view.dart';
+import 'package:spc_sosro/widgets/product_thumbnail.dart';
+import 'package:spc_sosro/widgets/status_chip.dart';
+
+Widget _buildProductThumbnail(
+  String? imageUrl, {
+  double? width,
+  double? height,
+  double borderRadius = 12,
+  String? productName,
+}) {
+  return ProductThumbnail(
+    imageUrl: imageUrl,
+    productName: productName,
+    width: width ?? 48,
+    height: height ?? (width ?? 48),
+    borderRadius: borderRadius,
+  );
+}
 
 class ProductsScreen extends ConsumerStatefulWidget {
   const ProductsScreen({super.key});
@@ -35,7 +63,10 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
       backgroundColor: Colors.transparent,
       builder: (ctx) => _ProductFormSheet(
         product: product,
-        onSaved: () => ref.invalidate(allProductsProvider),
+        onSaved: () {
+          ref.invalidate(allProductsProvider);
+          ref.invalidate(activeProductsProvider);
+        },
       ),
     );
   }
@@ -75,7 +106,10 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                 backgroundColor: AppColors.merahSosro,
                 foregroundColor: Colors.white,
                 elevation: 0,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -92,7 +126,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
       ),
       body: Column(
         children: [
-          // Search Bar (Gaya Membulat seperti pada referensi "Product Feed")
+          // Search Bar
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
             child: Container(
@@ -112,11 +146,22 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                 controller: _searchController,
                 decoration: InputDecoration(
                   hintText: 'Cari kode atau nama produk Sosro...',
-                  hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
-                  prefixIcon: const Icon(Icons.search_rounded, color: AppColors.abuTinta, size: 20),
+                  hintStyle: const TextStyle(
+                    fontSize: 13,
+                    color: Color(0xFF94A3B8),
+                  ),
+                  prefixIcon: const Icon(
+                    Icons.search_rounded,
+                    color: AppColors.abuTinta,
+                    size: 20,
+                  ),
                   suffixIcon: _searchQuery.isNotEmpty
                       ? IconButton(
-                          icon: const Icon(Icons.clear, color: AppColors.abuTinta, size: 18),
+                          icon: const Icon(
+                            Icons.clear,
+                            color: AppColors.abuTinta,
+                            size: 18,
+                          ),
                           onPressed: () {
                             setState(() {
                               _searchController.clear();
@@ -126,7 +171,10 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                         )
                       : null,
                   border: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 14,
+                  ),
                 ),
                 onChanged: (val) {
                   setState(() {
@@ -143,7 +191,9 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
               data: (products) {
                 final filtered = products.where((p) {
                   if (_searchQuery.isEmpty) return true;
-                  return p.code.toLowerCase().contains(_searchQuery.toLowerCase()) ||
+                  return p.code.toLowerCase().contains(
+                        _searchQuery.toLowerCase(),
+                      ) ||
                       p.name.toLowerCase().contains(_searchQuery.toLowerCase());
                 }).toList();
 
@@ -151,40 +201,48 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                   return EmptyState(
                     title: 'Produk Tidak Ditemukan',
                     subtitle: _searchQuery.isEmpty
-                        ? 'Belum ada produk yang terdaftar di sistem.'
-                        : 'Tidak ada produk yang cocok dengan pencarian.',
+                        ? 'Belum ada data master produk Sosro.'
+                        : 'Tidak ada produk yang cocok dengan pencarian "$_searchQuery".',
                     icon: Icons.inventory_2_outlined,
-                    actionText: 'Tambah Produk Baru',
-                    onAction: () => _openProductDialog(),
+                    actionText: _searchQuery.isEmpty
+                        ? 'Tambah Produk Pertama'
+                        : null,
+                    onAction: _searchQuery.isEmpty
+                        ? () => _openProductDialog()
+                        : null,
                   );
                 }
 
                 if (_isGridView) {
                   return GridView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      mainAxisSpacing: 12,
-                      crossAxisSpacing: 12,
-                      childAspectRatio: 0.72,
-                    ),
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 12,
+                          childAspectRatio: 0.72,
+                        ),
                     itemCount: filtered.length,
                     itemBuilder: (context, index) {
-                      return _buildGridProductCard(filtered[index]);
+                      final product = filtered[index];
+                      return _buildGridProductCard(product);
                     },
                   );
                 }
 
                 return ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                   itemCount: filtered.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  separatorBuilder: (_, index) => const SizedBox(height: 10),
                   itemBuilder: (context, index) {
-                    return _buildListProductCard(filtered[index]);
+                    final product = filtered[index];
+                    return _buildListProductCard(product);
                   },
                 );
               },
-              loading: () => const LoadingView(message: 'Memuat data produk...'),
+              loading: () =>
+                  const LoadingView(message: 'Memuat katalog produk...'),
               error: (err, _) => ErrorView(
                 message: err.toString(),
                 onRetry: () => ref.invalidate(allProductsProvider),
@@ -196,7 +254,6 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     );
   }
 
-  // Kartu Grid 2 Kolom (Persis seperti "Product Feed" pada referensi gambar)
   Widget _buildGridProductCard(Product product) {
     return InkWell(
       onTap: () => _openProductDialog(product),
@@ -218,21 +275,13 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Container Gambar / Ikon Produk ala Kartu E-Commerce/Feed
-            Container(
-              height: 90,
+            // Container Gambar Produk
+            _buildProductThumbnail(
+              product.imageUrl,
+              height: 105,
               width: double.infinity,
-              decoration: BoxDecoration(
-                color: AppColors.merahMuda,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Center(
-                child: Icon(
-                  Icons.inventory_2_outlined,
-                  size: 42,
-                  color: AppColors.merahSosro.withValues(alpha: 0.8),
-                ),
-              ),
+              borderRadius: 14,
+              productName: product.name,
             ),
             const SizedBox(height: 10),
 
@@ -295,7 +344,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                 ),
                 Container(
                   padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
+                  decoration: const BoxDecoration(
                     color: AppColors.merahMuda,
                     shape: BoxShape.circle,
                   ),
@@ -313,7 +362,6 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     );
   }
 
-  // Kartu List 1 Kolom (Opsional / Alternatif)
   Widget _buildListProductCard(Product product) {
     return InkWell(
       onTap: () => _openProductDialog(product),
@@ -334,17 +382,12 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
         ),
         child: Row(
           children: [
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.merahMuda,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Icon(
-                Icons.inventory_2_outlined,
-                color: AppColors.merahSosro,
-                size: 26,
-              ),
+            _buildProductThumbnail(
+              product.imageUrl,
+              width: 52,
+              height: 52,
+              borderRadius: 12,
+              productName: product.name,
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -352,7 +395,10 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
                       color: const Color(0xFFF1F5F9),
                       borderRadius: BorderRadius.circular(4),
@@ -371,7 +417,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                   Text(
                     product.name,
                     style: const TextStyle(
-                      fontSize: 13.5,
+                      fontSize: 14,
                       fontWeight: FontWeight.w700,
                       color: AppColors.tinta,
                     ),
@@ -379,12 +425,19 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                   const SizedBox(height: 2),
                   Text(
                     'Kapasitas: ${product.boxesPerPallet} dus (${product.rowsPerPallet} baris × ${product.boxesPerRow} dus)',
-                    style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Color(0xFF94A3B8),
+                    ),
                   ),
                 ],
               ),
             ),
-            const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: Color(0xFF94A3B8)),
+            const Icon(
+              Icons.arrow_forward_ios_rounded,
+              size: 14,
+              color: Color(0xFF94A3B8),
+            ),
           ],
         ),
       ),
@@ -409,6 +462,7 @@ class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
   late TextEditingController _rowsController;
   late TextEditingController _boxesPerRowController;
   late TextEditingController _minStockController;
+  String? _imageUrl;
   bool _isActive = true;
   bool _isLoading = false;
 
@@ -418,9 +472,16 @@ class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
     final p = widget.product;
     _codeController = TextEditingController(text: p?.code ?? '');
     _nameController = TextEditingController(text: p?.name ?? '');
-    _rowsController = TextEditingController(text: p != null ? '${p.rowsPerPallet}' : '5');
-    _boxesPerRowController = TextEditingController(text: p != null ? '${p.boxesPerRow}' : '10');
-    _minStockController = TextEditingController(text: p != null ? '${p.minStockBoxes}' : '50');
+    _rowsController = TextEditingController(
+      text: p != null ? '${p.rowsPerPallet}' : '5',
+    );
+    _boxesPerRowController = TextEditingController(
+      text: p != null ? '${p.boxesPerRow}' : '10',
+    );
+    _minStockController = TextEditingController(
+      text: p != null ? '${p.minStockBoxes}' : '50',
+    );
+    _imageUrl = p?.imageUrl;
     _isActive = p?.isActive ?? true;
   }
 
@@ -434,11 +495,293 @@ class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
     super.dispose();
   }
 
+  Future<void> _pickImage(ImageSource source) async {
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(
+        source: source,
+        maxWidth: 600,
+        maxHeight: 600,
+        imageQuality: 75,
+      );
+      if (picked != null) {
+        final bytes = await picked.readAsBytes();
+        final base64String = 'data:image/jpeg;base64,${base64Encode(bytes)}';
+        setState(() => _imageUrl = base64String);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal mengambil gambar: $e'),
+            backgroundColor: AppColors.bata,
+          ),
+        );
+      }
+    }
+  }
+
+  void _showImagePickerOptions() {
+    showModalBottomSheet<void>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Tambah Foto Produk',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.tinta,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ListTile(
+                  leading: const Icon(
+                    Icons.camera_alt_outlined,
+                    color: AppColors.merahSosro,
+                  ),
+                  title: const Text('Ambil Foto Kamera'),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _pickImage(ImageSource.camera);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(
+                    Icons.photo_library_outlined,
+                    color: AppColors.merahSosro,
+                  ),
+                  title: const Text('Pilih dari Galeri'),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _pickImage(ImageSource.gallery);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(
+                    Icons.local_drink_outlined,
+                    color: AppColors.merahSosro,
+                  ),
+                  title: const Text('Pilih dari Preset Minuman Sosro'),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _showPresetSosroPicker();
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(
+                    Icons.link_rounded,
+                    color: AppColors.merahSosro,
+                  ),
+                  title: const Text('Input URL Gambar Langsung'),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _showUrlInputDialog();
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showPresetSosroPicker() {
+    final presets = [
+      {
+        'name': 'Teh Botol Sosro Kotak',
+        'url':
+            'https://images.unsplash.com/photo-1544787219-7f47ccb76574?w=400',
+      },
+      {
+        'name': 'Teh Botol Sosro Beling',
+        'url':
+            'https://images.unsplash.com/photo-1556881286-fc6915169721?w=400',
+      },
+      {
+        'name': 'Fruit Tea Apel',
+        'url':
+            'https://images.unsplash.com/photo-1622483767028-3f66f32aef97?w=400',
+      },
+      {
+        'name': 'Fruit Tea Blackcurrant',
+        'url':
+            'https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?w=400',
+      },
+      {
+        'name': 'Tebs Sparkling',
+        'url':
+            'https://images.unsplash.com/photo-1581009146145-b5ef050c2e1e?w=400',
+      },
+      {
+        'name': 'Air Mineral Prim-A',
+        'url':
+            'https://images.unsplash.com/photo-1548839140-29a749e1bc4e?w=400',
+      },
+    ];
+
+    showModalBottomSheet<void>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Pilih Gambar Preset Sosro',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.tinta,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: presets.map((p) {
+                  return ActionChip(
+                    avatar: const Icon(
+                      Icons.local_drink,
+                      size: 16,
+                      color: AppColors.merahSosro,
+                    ),
+                    label: Text(p['name']!),
+                    backgroundColor: Colors.white,
+                    side: const BorderSide(color: AppColors.garis),
+                    onPressed: () {
+                      setState(() => _imageUrl = p['url']);
+                      Navigator.pop(ctx);
+                    },
+                  );
+                }).toList(),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _showUrlInputDialog() {
+    final urlController = TextEditingController(text: _imageUrl ?? '');
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text(
+          'Masukkan URL Gambar',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        content: TextField(
+          controller: urlController,
+          decoration: const InputDecoration(
+            hintText: 'https://example.com/foto-produk.jpg',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.merahSosro,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () {
+              if (urlController.text.trim().isNotEmpty) {
+                setState(() => _imageUrl = urlController.text.trim());
+              }
+              Navigator.pop(ctx);
+            },
+            child: const Text('Terapkan'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showProductHistory() {
+    final product = widget.product;
+    if (product == null) return;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _ProductTransactionHistorySheet(product: product),
+    );
+  }
+
+  Future<void> _deleteProduct() async {
+    final product = widget.product;
+    if (product == null) return;
+
+    final confirmed = await ConfirmDialog.show(
+      context,
+      title: 'Hapus Produk',
+      message:
+          'Apakah Anda yakin ingin menghapus produk "${product.name}" (${product.code})? '
+          'Produk yang sudah memiliki riwayat transaksi tidak dapat dihapus permanen.',
+      confirmText: 'Ya, Hapus Produk',
+      isDestructive: true,
+    );
+    if (confirmed != true || !mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _isLoading = true);
+    try {
+      await ref
+          .read(productRepositoryProvider)
+          .adminDeleteProduct(productId: product.id, code: product.code);
+      widget.onSaved();
+      if (mounted) {
+        Navigator.of(context).pop();
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text('Produk ${product.name} berhasil dihapus.'),
+            backgroundColor: AppColors.daun,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        final message = e is AppException ? e.message : e.toString();
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text('Gagal menghapus produk: $message'),
+            backgroundColor: AppColors.bata,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
   Future<void> _submit() async {
     if (_formKey.currentState?.validate() ?? false) {
       setState(() => _isLoading = true);
       try {
-        await ref.read(productRepositoryProvider).adminSaveProduct(
+        await ref
+            .read(productRepositoryProvider)
+            .adminSaveProduct(
               productId: widget.product?.id,
               code: _codeController.text.trim().toUpperCase(),
               name: _nameController.text.trim(),
@@ -446,6 +789,7 @@ class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
               boxesPerRow: int.parse(_boxesPerRowController.text.trim()),
               minStockBoxes: int.parse(_minStockController.text.trim()),
               isActive: _isActive,
+              imageUrl: _imageUrl,
             );
 
         widget.onSaved();
@@ -518,12 +862,125 @@ class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
               ),
               const SizedBox(height: 16),
 
+              // Section Foto Produk (Requirement 8)
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Row(
+                  children: [
+                    _buildProductThumbnail(
+                      _imageUrl,
+                      width: 68,
+                      height: 68,
+                      borderRadius: 10,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Foto Produk',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                              color: AppColors.tinta,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _imageUrl != null
+                                ? 'Foto telah ditambahkan'
+                                : 'Tambahkan foto dari kamera, galeri, atau preset',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: AppColors.abuTinta,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              InkWell(
+                                onTap: _showImagePickerOptions,
+                                borderRadius: BorderRadius.circular(8),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.merahMuda,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.add_a_photo_outlined,
+                                        size: 14,
+                                        color: AppColors.merahSosro,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        _imageUrl != null
+                                            ? 'Ganti Foto'
+                                            : 'Pilih Foto',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.bold,
+                                          color: AppColors.merahSosro,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              if (_imageUrl != null) ...[
+                                const SizedBox(width: 8),
+                                InkWell(
+                                  onTap: () => setState(() => _imageUrl = null),
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFF1F5F9),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: const Text(
+                                      'Hapus',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppColors.bata,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+
               // Kode Produk
               AppTextField(
                 controller: _codeController,
                 label: 'Kode Produk',
                 hint: 'Contoh: TBS-250',
-                validator: (v) => Validators.validateRequired(v, fieldName: 'Kode Produk'),
+                validator: (v) =>
+                    Validators.validateRequired(v, fieldName: 'Kode Produk'),
               ),
               const SizedBox(height: 14),
 
@@ -532,7 +989,8 @@ class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
                 controller: _nameController,
                 label: 'Nama Produk',
                 hint: 'Contoh: Teh Botol Sosro Kotak 250ml',
-                validator: (v) => Validators.validateRequired(v, fieldName: 'Nama Produk'),
+                validator: (v) =>
+                    Validators.validateRequired(v, fieldName: 'Nama Produk'),
               ),
               const SizedBox(height: 14),
 
@@ -545,7 +1003,8 @@ class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
                       label: 'Baris / Palet',
                       hint: '5',
                       keyboardType: TextInputType.number,
-                      validator: (v) => Validators.validatePositiveInt(v, fieldName: 'Baris'),
+                      validator: (v) =>
+                          Validators.validatePositiveInt(v, fieldName: 'Baris'),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -555,7 +1014,10 @@ class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
                       label: 'Dus / Baris',
                       hint: '10',
                       keyboardType: TextInputType.number,
-                      validator: (v) => Validators.validatePositiveInt(v, fieldName: 'Dus/baris'),
+                      validator: (v) => Validators.validatePositiveInt(
+                        v,
+                        fieldName: 'Dus/baris',
+                      ),
                     ),
                   ),
                 ],
@@ -568,7 +1030,8 @@ class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
                 label: 'Batas Minimum Stok Gudang (Dus)',
                 hint: 'Contoh: 100',
                 keyboardType: TextInputType.number,
-                validator: (v) => Validators.validatePositiveInt(v, fieldName: 'Min. stok'),
+                validator: (v) =>
+                    Validators.validatePositiveInt(v, fieldName: 'Min. stok'),
               ),
               const SizedBox(height: 14),
 
@@ -585,7 +1048,8 @@ class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
                   ),
                   Switch(
                     value: _isActive,
-                    activeColor: AppColors.daun,
+                    activeThumbColor: AppColors.daun,
+                    activeTrackColor: AppColors.daun.withValues(alpha: 0.5),
                     onChanged: (val) => setState(() => _isActive = val),
                   ),
                 ],
@@ -597,8 +1061,283 @@ class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
                 isLoading: _isLoading,
                 onPressed: _submit,
               ),
+              if (isEditing) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.tinta,
+                      side: const BorderSide(color: Color(0xFFE2E8F0)),
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    icon: const Icon(Icons.receipt_long_outlined, size: 18),
+                    label: const Text(
+                      'Riwayat Transaksi Produk',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    onPressed: _isLoading ? null : _showProductHistory,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.bata,
+                      side: const BorderSide(color: AppColors.bata),
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    icon: const Icon(Icons.delete_outline, size: 18),
+                    label: const Text(
+                      'Hapus Produk',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    onPressed: _isLoading ? null : _deleteProduct,
+                  ),
+                ),
+              ],
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProductTransactionHistorySheet extends ConsumerWidget {
+  final Product product;
+
+  const _ProductTransactionHistorySheet({required this.product});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final transactionsAsync = ref.watch(
+      productTransactionsProvider(product.id),
+    );
+
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height * 0.86,
+      child: Container(
+        decoration: const BoxDecoration(
+          color: AppColors.permukaan,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: Column(
+          children: [
+            const SizedBox(height: 10),
+            Container(
+              width: 38,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.garis,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 12, 10),
+              child: Row(
+                children: [
+                  _buildProductThumbnail(
+                    product.imageUrl,
+                    width: 46,
+                    height: 46,
+                    borderRadius: 10,
+                    productName: product.name,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Riwayat Transaksi Produk',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.tinta,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${product.name} • ${product.code}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.abuTinta,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Tutup',
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      color: AppColors.abuTinta,
+                    ),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1, color: Color(0xFFF1F5F9)),
+            Expanded(
+              child: transactionsAsync.when(
+                loading: () => const LoadingView(
+                  message: 'Memuat riwayat transaksi produk...',
+                ),
+                error: (err, _) => ErrorView(
+                  message: err.toString(),
+                  onRetry: () =>
+                      ref.invalidate(productTransactionsProvider(product.id)),
+                ),
+                data: (transactions) {
+                  if (transactions.isEmpty) {
+                    return const EmptyState(
+                      title: 'Belum Ada Transaksi',
+                      subtitle:
+                          'Produk ini belum pernah tercatat dalam transaksi masuk atau keluar.',
+                      icon: Icons.receipt_long_outlined,
+                    );
+                  }
+
+                  return ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                    itemCount: transactions.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) {
+                      final tx = transactions[index];
+                      final isStockIn =
+                          tx.transactionType == TransactionType.stockIn;
+                      final detail = tx.details
+                          .cast<StockTransactionDetail?>()
+                          .firstWhere(
+                            (item) => item?.productId == product.id,
+                            orElse: () => null,
+                          );
+
+                      return Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () {
+                            Navigator.of(context).pop();
+                            context.push('/admin/transaction/${tx.id}');
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: const Color(0xFFE2E8F0),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: isStockIn
+                                            ? AppColors.daunMuda
+                                            : AppColors.biruTrukMuda,
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: Text(
+                                        isStockIn ? 'MASUK' : 'KELUAR',
+                                        style: TextStyle(
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.bold,
+                                          color: isStockIn
+                                              ? AppColors.daunTua
+                                              : AppColors.biruTruk,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        tx.transactionNo,
+                                        style: const TextStyle(
+                                          fontFamily: 'monospace',
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                          color: AppColors.tinta,
+                                        ),
+                                      ),
+                                    ),
+                                    StatusChip(status: tx.status),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            DateFormatter.formatDate(
+                                              tx.transactionDate,
+                                            ),
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              color: AppColors.tinta,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            'Operator: ${tx.operatorNameSnapshot}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              color: AppColors.abuTinta,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      '${NumberFormatter.formatNumber(detail?.totalBoxes ?? 0)} Dus',
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.merahSosro,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
         ),
       ),
     );

@@ -8,7 +8,10 @@ import 'package:spc_sosro/screens/admin/admin_dashboard_screen.dart';
 import 'package:spc_sosro/screens/admin/admin_shell.dart';
 import 'package:spc_sosro/screens/admin/all_transactions_screen.dart';
 import 'package:spc_sosro/screens/admin/correction_screen.dart';
+import 'package:spc_sosro/screens/admin/locations_screen.dart';
+import 'package:spc_sosro/screens/admin/pallets_screen.dart';
 import 'package:spc_sosro/screens/admin/products_screen.dart';
+import 'package:spc_sosro/screens/admin/qr_generator_screen.dart';
 import 'package:spc_sosro/screens/admin/reports_screen.dart';
 import 'package:spc_sosro/screens/admin/settings_screen.dart';
 import 'package:spc_sosro/screens/admin/users_screen.dart';
@@ -86,10 +89,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/splash',
         builder: (context, state) => const SplashScreen(),
       ),
-      GoRoute(
-        path: '/login',
-        builder: (context, state) => const LoginScreen(),
-      ),
+      GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
       GoRoute(
         path: '/register',
         builder: (context, state) => const RegisterScreen(),
@@ -99,7 +99,9 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/user/transaction/new',
         builder: (context, state) {
           final typeStr = state.uri.queryParameters['type'];
-          final type = typeStr == 'out' ? TransactionType.stockOut : TransactionType.stockIn;
+          final type = typeStr == 'out'
+              ? TransactionType.stockOut
+              : TransactionType.stockIn;
           return TransactionFormScreen(type: type);
         },
       ),
@@ -126,7 +128,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/user/history',
-            builder: (context, state) => const TransactionHistoryScreen(),
+            builder: (context, state) {
+              final typeStr = state.uri.queryParameters['type'];
+              TransactionType? initialType;
+              if (typeStr == 'in') initialType = TransactionType.stockIn;
+              if (typeStr == 'out') initialType = TransactionType.stockOut;
+              return TransactionHistoryScreen(initialType: initialType);
+            },
           ),
           GoRoute(
             path: '/user/profile',
@@ -152,8 +160,28 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => const ProductsScreen(),
           ),
           GoRoute(
+            path: '/admin/locations',
+            builder: (context, state) => const LocationsScreen(),
+          ),
+          GoRoute(
+            path: '/admin/pallets',
+            builder: (context, state) => const PalletsScreen(),
+          ),
+          GoRoute(
+            path: '/admin/qr-generator',
+            builder: (context, state) => const QrGeneratorScreen(),
+          ),
+          GoRoute(
             path: '/admin/transactions',
-            builder: (context, state) => const AllTransactionsScreen(),
+            builder: (context, state) {
+              final typeStr = state.uri.queryParameters['type'];
+              final initialType = typeStr == 'in'
+                  ? TransactionType.stockIn
+                  : typeStr == 'out'
+                  ? TransactionType.stockOut
+                  : null;
+              return AllTransactionsScreen(initialType: initialType);
+            },
           ),
           GoRoute(
             path: '/admin/reports',

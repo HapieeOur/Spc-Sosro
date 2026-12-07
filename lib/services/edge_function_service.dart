@@ -36,11 +36,7 @@ class EdgeFunctionService {
   }) async {
     final response = await SupabaseService.client.functions.invoke(
       'admin-users',
-      body: {
-        'action': 'disable',
-        'user_id': userId,
-        'reason': reason,
-      },
+      body: {'action': 'disable', 'user_id': userId, 'reason': reason},
     );
 
     if (response.status != 200) {
@@ -48,6 +44,22 @@ class EdgeFunctionService {
           ? response.data['error']?.toString()
           : null;
       throw Exception(errorMsg ?? 'Gagal menonaktifkan pengguna');
+    }
+
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<Map<String, dynamic>> deleteUser({required String userId}) async {
+    final response = await SupabaseService.client.functions.invoke(
+      'admin-users',
+      body: {'action': 'delete', 'user_id': userId},
+    );
+
+    if (response.status != 200) {
+      final errorMsg = response.data is Map
+          ? response.data['error']?.toString()
+          : null;
+      throw Exception(errorMsg ?? 'Gagal menghapus pengguna');
     }
 
     return Map<String, dynamic>.from(response.data as Map);
