@@ -85,37 +85,62 @@ class AuthController extends StateNotifier<AuthState> {
     state = const AuthStateSignedOut();
   }
 
+  static const String _pendingApprovalMessage =
+      'Akun Anda belum diaktivasi atau masih menunggu persetujuan (ACC) dari Admin gudang.';
+
+  /// Mengklasifikasikan error login secara akurat agar error teknis / email
+  /// belum terkonfirmasi / RLS tidak salah dilaporkan sebagai "belum di-ACC Admin".
+  static ({bool isDenied, String message}) classifyLoginError(Object error) {
+    if (error is AuthException && error.code == 'USER_DELETED') {
+      return (isDenied: true, message: error.message);
+    }
+
+    final errorMsg = error is AppException ? error.message : error.toString();
+    final lower = errorMsg.toLowerCase();
+
+    if (lower.contains('email not confirmed') || lower.contains('not confirmed')) {
+      return (
+        isDenied: false,
+        message:
+            'Email akun ini belum terkonfirmasi di Supabase Auth. Minta Admin mengonfirmasi email di Supabase Dashboard (Authentication → Users) atau daftar ulang dengan email baru.',
+      );
+    }
+
+    final isActivationIssue = lower.contains('belum aktif') ||
+        lower.contains('belum diaktivasi') ||
+        lower.contains('belum teraktivasi') ||
+        lower.contains('menunggu acc') ||
+        lower.contains('persetujuan (acc)') ||
+        lower.contains('akun dinonaktifkan') ||
+        lower.contains('account is inactive');
+
+    if (isActivationIssue) {
+      return (isDenied: true, message: _pendingApprovalMessage);
+    }
+
+    return (isDenied: false, message: errorMsg);
+  }
+
   Future<({bool success, bool isDenied, String? message})> login(
       String email, String password) async {
     state = const AuthStateLoading();
     try {
-      await _authRepo.signIn(email: email, password: password);
+      final authResponse = await _authRepo.signIn(
+        email: email,
+        password: password,
+      );
 
-      Profile profile;
-      try {
-        profile = await _profileRepo.fetchCurrentProfile();
-      } catch (profileError) {
-        // Jika fetch profile gagal (misal RLS block karena akun belum aktif)
-        await _authRepo.signOut();
-        const msg =
-            'Akun Anda belum diaktivasi atau masih menunggu persetujuan (ACC) dari Admin gudang.';
-        state = const AuthStateDenied(msg);
-        return (
-          success: false,
-          isDenied: true,
-          message: msg,
-        );
-      }
+      final profile = await _profileRepo.fetchCurrentProfile(
+        userId: authResponse.user?.id,
+      );
 
       if (!profile.isActive) {
         await _authRepo.signOut();
-        const msg =
-            'Akun Anda belum diaktivasi atau masih menunggu persetujuan (ACC) dari Admin gudang.';
-        state = const AuthStateDenied(msg);
+        state = const AuthStateDenied(_pendingApprovalMessage);
         return (
           success: false,
           isDenied: true,
-          message: msg,
+          message: _pendingApprovalMessage,
         );
       }
 
@@ -124,35 +149,21 @@ class AuthController extends StateNotifier<AuthState> {
     } catch (e) {
       await _authRepo.signOut();
 
-      final errorMsg = e is AppException ? e.message : e.toString();
-      final lower = errorMsg.toLowerCase();
-
-      // Deteksi jika error berhubungan dengan aktivasi / konfirmasi / ACC
-      final isActivationIssue = lower.contains('not confirmed') ||
-          lower.contains('belum aktif') ||
-          lower.contains('belum diaktivasi') ||
-          lower.contains('belum teraktivasi') ||
-          lower.contains('persetujuan') ||
-          lower.contains('acc') ||
-          lower.contains('inactive') ||
-          lower.contains('disabled');
-
-      if (isActivationIssue) {
-        const msg =
-            'Akun Anda belum diaktivasi atau masih menunggu persetujuan (ACC) dari Admin gudang.';
-        state = const AuthStateDenied(msg);
+      final classified = classifyLoginError(e);
+      if (classified.isDenied) {
+        state = AuthStateDenied(classified.message);
         return (
           success: false,
           isDenied: true,
-          message: msg,
+          message: classified.message,
         );
       }
 
-      state = AuthStateError(errorMsg);
+      state = AuthStateError(classified.message);
       return (
         success: false,
         isDenied: false,
-        message: errorMsg,
+        message: classified.message,
       );
     }
   }

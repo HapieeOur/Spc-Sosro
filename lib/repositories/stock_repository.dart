@@ -4,6 +4,7 @@ import 'package:spc_sosro/models/dashboard_data.dart';
 import 'package:spc_sosro/models/stock_opening_balance.dart';
 import 'package:spc_sosro/models/stock_summary.dart';
 import 'package:spc_sosro/models/stock_transaction.dart';
+import 'package:spc_sosro/services/deleted_records_registry.dart';
 import 'package:spc_sosro/services/supabase_service.dart';
 
 class StockRepository {
@@ -58,9 +59,18 @@ class StockRepository {
           .neq('status', 'voided')
           .order('transaction_date', ascending: true);
 
-      final transactions = (response as List)
-          .map((json) => StockTransaction.fromJson(json as Map<String, dynamic>))
-          .toList();
+      final deletedTxIds =
+          await DeletedRecordsRegistry.instance.getDeletedTransactionIds();
+
+      final transactions = DeletedRecordsRegistry.filterOutDeleted(
+        (response as List)
+            .map(
+              (json) => StockTransaction.fromJson(json as Map<String, dynamic>),
+            )
+            .toList(),
+        deletedTxIds,
+        (tx) => tx.id,
+      );
 
       return aggregateMonthlyTrends(transactions, now: now, monthCount: months);
     } catch (_) {
@@ -78,9 +88,18 @@ class StockRepository {
         },
       );
 
-      return (response as List)
+      final deletedProductIds =
+          await DeletedRecordsRegistry.instance.getDeletedProductIds();
+
+      final list = (response as List)
           .map((json) => StockSummary.fromJson(json as Map<String, dynamic>))
           .toList();
+
+      return DeletedRecordsRegistry.filterOutDeleted(
+        list,
+        deletedProductIds,
+        (s) => s.productId,
+      );
     } catch (e) {
       throw ErrorMapper.mapSupabaseError(e);
     }
@@ -112,7 +131,29 @@ class StockRepository {
   Future<DashboardData> getDashboardSummary() async {
     try {
       final response = await SupabaseService.client.rpc('get_dashboard_summary');
-      return DashboardData.fromJson(Map<String, dynamic>.from(response as Map));
+      final raw = DashboardData.fromJson(Map<String, dynamic>.from(response as Map));
+      final deletedProductIds =
+          await DeletedRecordsRegistry.instance.getDeletedProductIds();
+      if (deletedProductIds.isEmpty) return raw;
+
+      return DashboardData(
+        todayInBoxes: raw.todayInBoxes,
+        todayOutBoxes: raw.todayOutBoxes,
+        todayInPalletEquivalent: raw.todayInPalletEquivalent,
+        todayOutPalletEquivalent: raw.todayOutPalletEquivalent,
+        stockByProduct: DeletedRecordsRegistry.filterOutDeleted(
+          raw.stockByProduct,
+          deletedProductIds,
+          (s) => s.productId,
+        ),
+        lowStock: DeletedRecordsRegistry.filterOutDeleted(
+          raw.lowStock,
+          deletedProductIds,
+          (s) => s.productId,
+        ),
+        recentActivity: raw.recentActivity,
+        sevenDayTrend: raw.sevenDayTrend,
+      );
     } catch (e) {
       // Fallback anggun jika RPC get_dashboard_summary di PostgreSQL belum diperbarui
       try {

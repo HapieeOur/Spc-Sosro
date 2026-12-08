@@ -1,22 +1,39 @@
 import 'package:spc_sosro/core/errors/app_exception.dart';
 import 'package:spc_sosro/core/errors/error_mapper.dart';
 import 'package:spc_sosro/models/profile.dart';
+import 'package:spc_sosro/services/deleted_records_registry.dart';
 import 'package:spc_sosro/services/edge_function_service.dart';
 import 'package:spc_sosro/services/supabase_service.dart';
 
 class ProfileRepository {
-  Future<Profile> fetchCurrentProfile() async {
+  Future<Profile> fetchCurrentProfile({String? userId}) async {
     try {
-      final user = SupabaseService.auth.currentUser;
-      if (user == null) {
+      final resolvedUserId = userId ?? SupabaseService.auth.currentUser?.id;
+      if (resolvedUserId == null || resolvedUserId.isEmpty) {
         throw const AuthException('Pengguna belum masuk', code: 'SPC01');
+      }
+
+      final deletedIds =
+          await DeletedRecordsRegistry.instance.getDeletedUserIds();
+      if (deletedIds.contains(resolvedUserId)) {
+        throw const AuthException(
+          'Akun Anda telah dihapus oleh Administrator.',
+          code: 'USER_DELETED',
+        );
       }
 
       final response = await SupabaseService.client
           .from('profiles')
           .select()
-          .eq('id', user.id)
-          .single();
+          .eq('id', resolvedUserId)
+          .maybeSingle();
+
+      if (response == null) {
+        throw const AuthException(
+          'Data profil akun tidak ditemukan di server atau belum tersinkron. Hubungi Administrator.',
+          code: 'PROFILE_NOT_FOUND',
+        );
+      }
 
       return Profile.fromJson(response);
     } catch (e) {
@@ -32,9 +49,18 @@ class ProfileRepository {
           .select()
           .order('full_name');
 
-      return (response as List)
+      final deletedIds =
+          await DeletedRecordsRegistry.instance.getDeletedUserIds();
+
+      final profiles = (response as List)
           .map((json) => Profile.fromJson(json as Map<String, dynamic>))
           .toList();
+
+      return DeletedRecordsRegistry.filterOutDeleted(
+        profiles,
+        deletedIds,
+        (p) => p.id,
+      );
     } catch (e) {
       throw ErrorMapper.mapSupabaseError(e);
     }
@@ -49,23 +75,39 @@ class ProfileRepository {
         'admin_set_user_status',
         params: {'p_user_id': userId, 'p_is_active': isActive},
       );
+      if (isActive) {
+        await DeletedRecordsRegistry.instance.unmarkUserDeleted(userId);
+      }
     } catch (e) {
       throw ErrorMapper.mapSupabaseError(e);
     }
   }
 
-  /// Menghapus akun pengguna secara permanen.
+  /// Menghapus akun pengguna.
   ///
   /// Urutan percobaan:
   /// 1. Edge Function `admin-users` (menghapus auth user + profil).
   /// 2. RPC `admin_delete_user` bila tersedia di database.
-  /// 3. Hapus baris profil sebagai fallback (akun tidak bisa login lagi).
+  /// 3. Fallback aman: nonaktifkan akun via RPC `admin_set_user_status`
+  ///    agar tidak bisa login lagi, lalu simpan ke `DeletedRecordsRegistry`.
   Future<void> deleteUser({required String userId}) async {
     try {
+      if (SupabaseService.auth.currentUser?.id == userId) {
+        throw const ValidationException(
+          'Anda tidak dapat menghapus akun yang sedang digunakan.',
+          code: 'SPC04',
+        );
+      }
+
       try {
         await EdgeFunctionService().deleteUser(userId: userId);
         return;
-      } catch (_) {}
+      } catch (edgeErr) {
+        final msg = edgeErr.toString().toLowerCase();
+        if (msg.contains('spc02') || msg.contains('spc04')) {
+          rethrow;
+        }
+      }
 
       try {
         await SupabaseService.client.rpc(
@@ -73,10 +115,16 @@ class ProfileRepository {
           params: {'p_user_id': userId},
         );
         return;
-      } catch (_) {}
+      } catch (rpcErr) {
+        if (!DeletedRecordsRegistry.shouldUseSoftDeleteFallback(rpcErr)) {
+          rethrow;
+        }
+      }
 
-      await SupabaseService.client.from('profiles').delete().eq('id', userId);
+      await setUserStatus(userId: userId, isActive: false);
+      await DeletedRecordsRegistry.instance.markUserDeleted(userId);
     } catch (e) {
+      if (e is AppException) rethrow;
       throw ErrorMapper.mapSupabaseError(e);
     }
   }
@@ -109,6 +157,9 @@ class ProfileRepository {
               'updated_at': DateTime.now().toIso8601String(),
             })
             .eq('id', userId);
+      }
+      if (isActive) {
+        await DeletedRecordsRegistry.instance.unmarkUserDeleted(userId);
       }
     } catch (e) {
       throw ErrorMapper.mapSupabaseError(e);

@@ -28,6 +28,7 @@ BEGIN
       USING ERRCODE = 'SPC02';
   END IF;
 
+  DELETE FROM public.stock_opening_balances WHERE product_id = p_product_id;
   DELETE FROM public.products WHERE id = p_product_id;
 END;
 $$;

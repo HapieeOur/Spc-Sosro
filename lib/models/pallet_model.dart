@@ -17,30 +17,32 @@ class PalletItem {
   const PalletItem({
     required this.id,
     required this.code,
-    required this.name,
+    this.name = 'Palet',
     required this.block,
     required this.row,
-    required this.maxRows,
-    required this.boxesPerRow,
-    required this.totalCapacity,
-    required this.status,
+    this.maxRows = 0,
+    this.boxesPerRow = 0,
+    this.totalCapacity = 0,
+    this.status = 'Aktif',
     this.assignedProduct,
     this.notes,
     required this.createdAt,
   });
 
-  String get displayName => '$code ($name)';
+  String get displayName => '$code ($locationName)';
   String get locationName => '$block - $row';
-  String get qrData => 'PALLET:$code|$block|$row|$totalCapacity';
+  String get qrData => 'PALLET:$code|$block|$row';
 
   /// Konversi entri palet ke [WarehouseLocation] agar dapat dipilih/di-scan saat barang masuk.
   WarehouseLocation toWarehouseLocation() {
+    final cleanNotes = notes?.trim();
     return WarehouseLocation(
       id: 'pallet-$code',
       block: block,
       rack: row,
       code: code,
-      description: '$name • Kapasitas $totalCapacity dus',
+      description:
+          (cleanNotes != null && cleanNotes.isNotEmpty) ? cleanNotes : null,
       createdAt: createdAt,
     );
   }
@@ -76,20 +78,22 @@ class PalletItem {
   }
 
   factory PalletItem.fromJson(Map<String, dynamic> json) {
-    final maxR = (json['max_rows'] ?? json['maxRows'] ?? 7) as int;
-    final bPerRow = (json['boxes_per_row'] ?? json['boxesPerRow'] ?? 10) as int;
-    final totCap = (json['total_capacity'] ?? json['totalCapacity'] ?? (maxR * bPerRow)) as int;
+    final maxR = (json['max_rows'] ?? json['maxRows'] ?? 0) as int;
+    final bPerRow = (json['boxes_per_row'] ?? json['boxesPerRow'] ?? 0) as int;
+    final totCap =
+        (json['total_capacity'] ?? json['totalCapacity'] ?? (maxR * bPerRow))
+            as int;
 
     return PalletItem(
       id: json['id'] as String,
       code: json['code'] as String,
-      name: json['name'] as String? ?? 'Palet Standar',
+      name: json['name'] as String? ?? 'Palet',
       block: json['block'] as String? ?? 'Blok A',
       row: json['row'] as String? ?? 'Baris 01',
       maxRows: maxR,
       boxesPerRow: bPerRow,
       totalCapacity: totCap,
-      status: json['status'] as String? ?? 'Tersedia',
+      status: json['status'] as String? ?? 'Aktif',
       assignedProduct: json['assigned_product'] as String?,
       notes: json['notes'] as String?,
       createdAt: json['created_at'] != null

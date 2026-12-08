@@ -5,6 +5,7 @@ import 'package:spc_sosro/core/theme/app_colors.dart';
 import 'package:spc_sosro/core/utils/date_formatter.dart';
 import 'package:spc_sosro/core/utils/number_formatter.dart';
 import 'package:spc_sosro/core/utils/transaction_filter.dart';
+import 'package:spc_sosro/core/utils/transaction_location_parser.dart';
 import 'package:spc_sosro/core/utils/validators.dart';
 import 'package:spc_sosro/models/stock_transaction.dart';
 import 'package:spc_sosro/providers/dashboard_provider.dart';
@@ -295,6 +296,7 @@ class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
   }
 
   void _showDetailSheet(BuildContext context, StockTransaction tx) {
+    final locInfo = TransactionLocationInfo.parse(tx.note);
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -313,15 +315,20 @@ class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    tx.transactionNo,
-                    style: const TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.tinta,
+                  Expanded(
+                    child: Text(
+                      tx.transactionNo,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.tinta,
+                      ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   StatusChip(status: tx.status),
                 ],
               ),
@@ -345,10 +352,40 @@ class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
                 'Operator: ${tx.operatorNameSnapshot}',
                 style: const TextStyle(fontSize: 12, color: AppColors.abuTinta),
               ),
-              if (tx.note != null && tx.note!.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Icon(
+                    locInfo.hasLocation
+                        ? Icons.location_on_outlined
+                        : Icons.location_off_outlined,
+                    size: 15,
+                    color: locInfo.hasLocation
+                        ? AppColors.merahSosro
+                        : AppColors.abuTinta,
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      locInfo.hasLocation
+                          ? 'Lokasi Blok: ${locInfo.displayBadgeText}'
+                          : 'Lokasi Blok: Belum tercatat',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: locInfo.hasLocation
+                            ? AppColors.merahSosro
+                            : AppColors.abuTinta,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (locInfo.extraNote != null &&
+                  locInfo.extraNote!.isNotEmpty) ...[
                 const SizedBox(height: 4),
                 Text(
-                  'Catatan / Lokasi: ${tx.note}',
+                  'Catatan: ${locInfo.extraNote}',
                   style: const TextStyle(
                     fontSize: 12,
                     fontStyle: FontStyle.italic,
@@ -740,6 +777,7 @@ class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
                       final tx = transactions[index];
                       final isStockIn =
                           tx.transactionType == TransactionType.stockIn;
+                      final locInfo = TransactionLocationInfo.parse(tx.note);
 
                       return Card(
                         color: AppColors.permukaan,
@@ -757,64 +795,68 @@ class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
                                   children: [
-                                    Row(
-                                      children: [
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 6,
-                                            vertical: 2,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: isStockIn
-                                                ? AppColors.daunMuda
-                                                : AppColors.biruTrukMuda,
-                                            borderRadius: BorderRadius.circular(
-                                              4,
+                                    Expanded(
+                                      child: Row(
+                                        children: [
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 2,
                                             ),
-                                          ),
-                                          child: Text(
-                                            isStockIn ? 'MASUK' : 'KELUAR',
-                                            style: TextStyle(
-                                              fontSize: 10,
-                                              fontWeight: FontWeight.bold,
+                                            decoration: BoxDecoration(
                                               color: isStockIn
-                                                  ? AppColors.daunTua
-                                                  : AppColors.biruTruk,
+                                                  ? AppColors.daunMuda
+                                                  : AppColors.biruTrukMuda,
+                                              borderRadius:
+                                                  BorderRadius.circular(4),
+                                            ),
+                                            child: Text(
+                                              isStockIn ? 'MASUK' : 'KELUAR',
+                                              style: TextStyle(
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.bold,
+                                                color: isStockIn
+                                                    ? AppColors.daunTua
+                                                    : AppColors.biruTruk,
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Text(
-                                          tx.transactionNo,
-                                          style: const TextStyle(
-                                            fontFamily: 'monospace',
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.bold,
-                                            color: AppColors.tinta,
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              tx.transactionNo,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontFamily: 'monospace',
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.bold,
+                                                color: AppColors.tinta,
+                                              ),
+                                            ),
                                           ),
-                                        ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        StatusChip(status: tx.status),
-                                        const SizedBox(width: 2),
-                                        IconButton(
-                                          tooltip: 'Hapus Riwayat',
-                                          visualDensity: VisualDensity.compact,
-                                          icon: const Icon(
-                                            Icons.delete_outline_rounded,
-                                            size: 18,
-                                            color: AppColors.bata,
-                                          ),
-                                          onPressed: () =>
-                                              _deleteHistory(context, tx),
+                                    const SizedBox(width: 6),
+                                    StatusChip(status: tx.status),
+                                    const SizedBox(width: 2),
+                                    SizedBox(
+                                      width: 30,
+                                      height: 30,
+                                      child: IconButton(
+                                        padding: EdgeInsets.zero,
+                                        constraints: const BoxConstraints(),
+                                        tooltip: 'Hapus Riwayat',
+                                        icon: const Icon(
+                                          Icons.delete_outline_rounded,
+                                          size: 18,
+                                          color: AppColors.bata,
                                         ),
-                                      ],
+                                        onPressed: () =>
+                                            _deleteHistory(context, tx),
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -825,29 +867,34 @@ class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
                                       MainAxisAlignment.spaceBetween,
                                   crossAxisAlignment: CrossAxisAlignment.end,
                                   children: [
-                                    Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          'Operator: ${tx.operatorNameSnapshot}',
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            color: AppColors.tinta,
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            'Operator: ${tx.operatorNameSnapshot}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              color: AppColors.tinta,
+                                            ),
                                           ),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          DateFormatter.formatDate(
-                                            tx.transactionDate,
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            DateFormatter.formatDate(
+                                              tx.transactionDate,
+                                            ),
+                                            style: const TextStyle(
+                                              fontSize: 11.5,
+                                              color: AppColors.abuTinta,
+                                            ),
                                           ),
-                                          style: const TextStyle(
-                                            fontSize: 11.5,
-                                            color: AppColors.abuTinta,
-                                          ),
-                                        ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
+                                    const SizedBox(width: 8),
                                     Column(
                                       crossAxisAlignment:
                                           CrossAxisAlignment.end,
@@ -886,7 +933,59 @@ class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ],
-                                if (tx.note != null && tx.note!.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: locInfo.hasLocation
+                                        ? AppColors.merahMuda
+                                        : AppColors.kertas,
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(
+                                      color: locInfo.hasLocation
+                                          ? AppColors.merahSosro.withValues(
+                                              alpha: 0.25,
+                                            )
+                                          : AppColors.garis,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        locInfo.hasLocation
+                                            ? Icons.location_on_outlined
+                                            : Icons.location_off_outlined,
+                                        size: 13,
+                                        color: locInfo.hasLocation
+                                            ? AppColors.merahSosro
+                                            : AppColors.abuTinta,
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Flexible(
+                                        child: Text(
+                                          locInfo.displayBadgeText,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: locInfo.hasLocation
+                                                ? FontWeight.w700
+                                                : FontWeight.w500,
+                                            color: locInfo.hasLocation
+                                                ? AppColors.merahSosro
+                                                : AppColors.abuTinta,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (locInfo.extraNote != null &&
+                                    locInfo.extraNote!.isNotEmpty) ...[
                                   const SizedBox(height: 6),
                                   Container(
                                     width: double.infinity,
@@ -899,7 +998,7 @@ class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
                                       borderRadius: BorderRadius.circular(6),
                                     ),
                                     child: Text(
-                                      tx.note!,
+                                      locInfo.extraNote!,
                                       style: const TextStyle(
                                         fontSize: 11,
                                         color: AppColors.abuTinta,

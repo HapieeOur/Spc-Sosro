@@ -7,25 +7,19 @@ void main() {
     final pallet = PalletItem(
       id: 'plt-01',
       code: 'PLT-A01',
-      name: 'Palet Kayu Standar',
       block: 'Blok A',
       row: 'Baris 01',
-      maxRows: 7,
-      boxesPerRow: 10,
-      totalCapacity: 70,
-      status: 'Tersedia',
-      notes: 'Kapasitas 70 dus',
+      notes: 'Jalur utama gudang',
       createdAt: DateTime(2026, 1, 1),
     );
 
-    test('toWarehouseLocation maps pallet block, row, code, and description', () {
+    test('toWarehouseLocation maps pallet block, row, code, and clean notes description', () {
       final loc = pallet.toWarehouseLocation();
       expect(loc.id, 'pallet-PLT-A01');
       expect(loc.block, 'Blok A');
       expect(loc.rack, 'Baris 01');
       expect(loc.code, 'PLT-A01');
-      expect(loc.description, contains('Palet Kayu Standar'));
-      expect(loc.description, contains('70 dus'));
+      expect(loc.description, 'Jalur utama gudang');
     });
 
     test('mergeWarehouseLocations appends pallets without duplicating identical codes', () {

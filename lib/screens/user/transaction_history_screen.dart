@@ -6,6 +6,7 @@ import 'package:spc_sosro/core/theme/app_colors.dart';
 import 'package:spc_sosro/core/utils/date_formatter.dart';
 import 'package:spc_sosro/core/utils/number_formatter.dart';
 import 'package:spc_sosro/core/utils/transaction_filter.dart';
+import 'package:spc_sosro/core/utils/transaction_location_parser.dart';
 import 'package:spc_sosro/models/stock_transaction.dart';
 import 'package:spc_sosro/providers/auth_provider.dart';
 import 'package:spc_sosro/providers/transaction_form_provider.dart';
@@ -406,6 +407,7 @@ class _TransactionHistoryScreenState extends ConsumerState<TransactionHistoryScr
   Widget _buildTransactionCard(BuildContext context, StockTransaction tx) {
     final isIn = tx.transactionType == TransactionType.stockIn;
     final color = isIn ? AppColors.daun : AppColors.merahSosro;
+    final locInfo = TransactionLocationInfo.parse(tx.note);
 
     return InkWell(
       onTap: () => context.push('/user/transaction/${tx.id}'),
@@ -429,33 +431,39 @@ class _TransactionHistoryScreenState extends ConsumerState<TransactionHistoryScr
           children: [
             // Row 1: Header (Badge Type, Transaction No, Status)
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: isIn ? AppColors.daunMuda : AppColors.merahMuda,
-                        borderRadius: BorderRadius.circular(8),
+                Expanded(
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: isIn ? AppColors.daunMuda : AppColors.merahMuda,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Icon(
+                          isIn ? Icons.south_west_rounded : Icons.north_east_rounded,
+                          color: color,
+                          size: 16,
+                        ),
                       ),
-                      child: Icon(
-                        isIn ? Icons.south_west_rounded : Icons.north_east_rounded,
-                        color: color,
-                        size: 16,
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          tx.transactionNo,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                            color: AppColors.tinta,
+                          ),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      tx.transactionNo,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
-                        color: AppColors.tinta,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 8),
                 StatusChip(status: tx.status),
               ],
             ),
@@ -500,7 +508,52 @@ class _TransactionHistoryScreenState extends ConsumerState<TransactionHistoryScr
               ),
             ],
 
-            if (tx.note != null && tx.note!.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+              decoration: BoxDecoration(
+                color: locInfo.hasLocation ? AppColors.merahMuda : AppColors.kertas,
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(
+                  color: locInfo.hasLocation
+                      ? AppColors.merahSosro.withValues(alpha: 0.25)
+                      : AppColors.garis,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    locInfo.hasLocation
+                        ? Icons.location_on_outlined
+                        : Icons.location_off_outlined,
+                    size: 13,
+                    color: locInfo.hasLocation
+                        ? AppColors.merahSosro
+                        : AppColors.abuTinta,
+                  ),
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: Text(
+                      locInfo.displayBadgeText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: locInfo.hasLocation
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: locInfo.hasLocation
+                            ? AppColors.merahSosro
+                            : AppColors.abuTinta,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            if (locInfo.extraNote != null && locInfo.extraNote!.isNotEmpty) ...[
               const SizedBox(height: 6),
               Container(
                 width: double.infinity,
@@ -510,7 +563,7 @@ class _TransactionHistoryScreenState extends ConsumerState<TransactionHistoryScr
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
-                  tx.note!,
+                  locInfo.extraNote!,
                   style: const TextStyle(fontSize: 11, color: AppColors.abuTinta, fontStyle: FontStyle.italic),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

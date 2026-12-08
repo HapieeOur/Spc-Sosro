@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:spc_sosro/core/errors/app_exception.dart';
 import 'package:spc_sosro/core/errors/error_mapper.dart';
 import 'package:spc_sosro/models/product.dart';
+import 'package:spc_sosro/services/deleted_records_registry.dart';
 import 'package:spc_sosro/services/supabase_service.dart';
 
 class ProductRepository {
@@ -133,11 +133,19 @@ class ProductRepository {
           .order('name');
 
       final imageMap = await _loadImageMap();
+      final deletedIds =
+          await DeletedRecordsRegistry.instance.getDeletedProductIds();
 
-      return (response as List).map((json) {
+      final products = (response as List).map((json) {
         final p = Product.fromJson(json as Map<String, dynamic>);
         return resolveImageForProduct(p, imageMap);
       }).toList();
+
+      return DeletedRecordsRegistry.filterOutDeleted(
+        products,
+        deletedIds,
+        (p) => p.id,
+      );
     } catch (e) {
       throw ErrorMapper.mapSupabaseError(e);
     }
@@ -151,11 +159,19 @@ class ProductRepository {
           .order('name');
 
       final imageMap = await _loadImageMap();
+      final deletedIds =
+          await DeletedRecordsRegistry.instance.getDeletedProductIds();
 
-      return (response as List).map((json) {
+      final products = (response as List).map((json) {
         final p = Product.fromJson(json as Map<String, dynamic>);
         return resolveImageForProduct(p, imageMap);
       }).toList();
+
+      return DeletedRecordsRegistry.filterOutDeleted(
+        products,
+        deletedIds,
+        (p) => p.id,
+      );
     } catch (e) {
       throw ErrorMapper.mapSupabaseError(e);
     }
@@ -226,25 +242,32 @@ class ProductRepository {
     }
   }
 
-  /// Menghapus produk dari master. Jika produk sudah memiliki riwayat
-  /// transaksi (foreign key), penghapusan permanen ditolak dan admin
-  /// diarahkan untuk menonaktifkan produk saja.
+  /// Menghapus produk dari daftar master.
+  /// Mencoba RPC hard-delete terlebih dahulu; jika RPC belum tersedia atau
+  /// produk masih terhubung ke riwayat transaksi, produk dinonaktifkan melalui
+  /// RPC `admin_set_product_status` lalu disembunyikan secara global via
+  /// `DeletedRecordsRegistry`.
   Future<void> adminDeleteProduct({
     required String productId,
     String? code,
   }) async {
     try {
+      var hardDeleted = false;
       try {
         await SupabaseService.client.rpc(
           'admin_delete_product',
           params: {'p_product_id': productId},
         );
-      } catch (_) {
-        // RPC belum tersedia di database -> fallback hapus langsung.
-        await SupabaseService.client
-            .from('products')
-            .delete()
-            .eq('id', productId);
+        hardDeleted = true;
+      } catch (e) {
+        if (!DeletedRecordsRegistry.shouldUseSoftDeleteFallback(e)) {
+          rethrow;
+        }
+      }
+
+      if (!hardDeleted) {
+        await adminSetProductStatus(productId: productId, isActive: false);
+        await DeletedRecordsRegistry.instance.markProductDeleted(productId);
       }
 
       // Bersihkan cache foto produk agar tidak tersisa setelah dihapus.
@@ -258,16 +281,6 @@ class ProductRepository {
         } catch (_) {}
       }
     } catch (e) {
-      final message = e.toString().toLowerCase();
-      if (message.contains('23503') ||
-          message.contains('foreign key') ||
-          message.contains('violates foreign key constraint')) {
-        throw const ValidationException(
-          'Produk tidak dapat dihapus permanen karena sudah memiliki riwayat transaksi. '
-          'Gunakan tombol nonaktifkan produk sebagai gantinya.',
-          code: 'PRODUCT_HAS_HISTORY',
-        );
-      }
       throw ErrorMapper.mapSupabaseError(e);
     }
   }

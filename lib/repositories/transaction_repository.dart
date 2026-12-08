@@ -2,6 +2,7 @@ import 'package:spc_sosro/core/constants/app_constants.dart';
 import 'package:spc_sosro/core/errors/error_mapper.dart';
 import 'package:spc_sosro/models/stock_transaction.dart';
 import 'package:spc_sosro/models/transaction_correction.dart';
+import 'package:spc_sosro/services/deleted_records_registry.dart';
 import 'package:spc_sosro/services/supabase_service.dart';
 
 class TransactionRepository {
@@ -70,42 +71,34 @@ class TransactionRepository {
           params: {'p_transaction_id': transactionId},
         );
         return;
-      } catch (_) {
-        // RPC belum tersedia -> fallback hapus relasi lalu header transaksi.
+      } catch (e) {
+        if (!DeletedRecordsRegistry.shouldUseSoftDeleteFallback(e)) {
+          rethrow;
+        }
       }
 
+      // Fallback aman ketika RPC admin_delete_transaction belum di-deploy:
+      // 1. Void transaksi lewat RPC SECURITY DEFINER agar tidak dihitung di stok/laporan.
       try {
-        await SupabaseService.client
-            .from('transaction_corrections')
-            .delete()
-            .eq('original_transaction_id', transactionId);
-      } catch (_) {}
+        await SupabaseService.client.rpc(
+          'void_stock_transaction',
+          params: {
+            'p_transaction_id': transactionId,
+            'p_reason': 'Dihapus permanen oleh Administrator',
+          },
+        );
+      } catch (voidError) {
+        final msg = voidError.toString().toLowerCase();
+        if (msg.contains('spc02') || msg.contains('akses ditolak')) {
+          rethrow;
+        }
+        // Abaikan jika transaksi sudah berstatus voided sebelumnya.
+      }
 
-      try {
-        await SupabaseService.client
-            .from('transaction_corrections')
-            .delete()
-            .eq('corrected_transaction_id', transactionId);
-      } catch (_) {}
-
-      try {
-        await SupabaseService.client
-            .from('stock_transaction_details')
-            .delete()
-            .eq('transaction_id', transactionId);
-      } catch (_) {}
-
-      try {
-        await SupabaseService.client
-            .from('stock_transactions')
-            .update({'correction_of_id': null})
-            .eq('correction_of_id', transactionId);
-      } catch (_) {}
-
-      await SupabaseService.client
-          .from('stock_transactions')
-          .delete()
-          .eq('id', transactionId);
+      // 2. Tandai ID transaksi sebagai terhapus di app_settings (via admin_update_settings).
+      await DeletedRecordsRegistry.instance.markTransactionDeleted(
+        transactionId,
+      );
     } catch (e) {
       throw ErrorMapper.mapSupabaseError(e);
     }
@@ -175,11 +168,20 @@ class TransactionRepository {
           .order('transaction_date', ascending: false)
           .range(offset, offset + limit - 1);
 
-      return (response as List)
+      final deletedIds =
+          await DeletedRecordsRegistry.instance.getDeletedTransactionIds();
+
+      final items = (response as List)
           .map(
             (json) => StockTransaction.fromJson(json as Map<String, dynamic>),
           )
           .toList();
+
+      return DeletedRecordsRegistry.filterOutDeleted(
+        items,
+        deletedIds,
+        (tx) => tx.id,
+      );
     } catch (e) {
       throw ErrorMapper.mapSupabaseError(e);
     }
@@ -198,11 +200,20 @@ class TransactionRepository {
           .order('transaction_date', ascending: false)
           .limit(limit);
 
-      return (response as List)
+      final deletedIds =
+          await DeletedRecordsRegistry.instance.getDeletedTransactionIds();
+
+      final items = (response as List)
           .map(
             (json) => StockTransaction.fromJson(json as Map<String, dynamic>),
           )
           .toList();
+
+      return DeletedRecordsRegistry.filterOutDeleted(
+        items,
+        deletedIds,
+        (tx) => tx.id,
+      );
     } catch (_) {
       // Fallback: ambil transaksi terbaru lalu saring berdasarkan detail produk.
       try {
@@ -239,10 +250,18 @@ class TransactionRepository {
           .select()
           .order('corrected_at', ascending: false);
 
+      final deletedIds =
+          await DeletedRecordsRegistry.instance.getDeletedTransactionIds();
+
       return (response as List)
           .map(
             (json) =>
                 TransactionCorrection.fromJson(json as Map<String, dynamic>),
+          )
+          .where(
+            (c) =>
+                !deletedIds.contains(c.originalTransactionId) &&
+                !deletedIds.contains(c.correctedTransactionId),
           )
           .toList();
     } catch (e) {

@@ -20,16 +20,25 @@ class Profile {
   });
 
   factory Profile.fromJson(Map<String, dynamic> json) {
+    final rawRole = json['role']?.toString().trim().toLowerCase() ?? '';
+    final createdAt = json['created_at'] != null
+        ? (DateTime.tryParse(json['created_at'].toString()) ?? DateTime.now())
+        : DateTime.now();
+    final updatedAt = json['updated_at'] != null
+        ? (DateTime.tryParse(json['updated_at'].toString()) ?? createdAt)
+        : createdAt;
+
     return Profile(
-      id: json['id'] as String,
-      email: json['email'] as String,
-      fullName: json['full_name'] as String,
+      id: json['id'].toString(),
+      email: json['email']?.toString() ?? '',
+      fullName: json['full_name']?.toString() ?? 'Pengguna',
       role: AppRole.values.firstWhere(
-        (e) => e.name == json['role'] as String,
+        (e) => e.name == rawRole,
+        orElse: () => AppRole.operator,
       ),
-      isActive: json['is_active'] as bool,
-      createdAt: DateTime.parse(json['created_at'] as String),
-      updatedAt: DateTime.parse(json['updated_at'] as String),
+      isActive: json['is_active'] == true,
+      createdAt: createdAt,
+      updatedAt: updatedAt,
     );
   }
 

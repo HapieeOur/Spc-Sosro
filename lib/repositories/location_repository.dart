@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:spc_sosro/models/warehouse_location.dart';
 import 'package:spc_sosro/services/supabase_service.dart';
 
 class LocationRepository {
+  static const _locationsKey = 'warehouse_locations';
   static final List<WarehouseLocation> _defaultLocations = [
     WarehouseLocation(
       id: 'loc-1',
@@ -55,13 +57,30 @@ class LocationRepository {
   ];
 
   static List<WarehouseLocation> _memoryCache = [];
+  static bool _hasLoaded = false;
 
   Future<List<WarehouseLocation>> getLocations() async {
+    List<WarehouseLocation>? localList;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final str = prefs.getString(_locationsKey);
+      if (str != null) {
+        final decoded = jsonDecode(str) as List<dynamic>;
+        localList = decoded
+            .map(
+              (e) => WarehouseLocation.fromJson(
+                Map<String, dynamic>.from(e as Map),
+              ),
+            )
+            .toList();
+      }
+    } catch (_) {}
+
     try {
       final response = await SupabaseService.client
           .from('app_settings')
           .select('value')
-          .eq('key', 'warehouse_locations')
+          .eq('key', _locationsKey)
           .maybeSingle();
 
       if (response != null && response['value'] != null) {
@@ -75,45 +94,67 @@ class LocationRepository {
           list = [];
         }
 
-        if (list.isNotEmpty) {
-          final locs = list
-              .map((e) => WarehouseLocation.fromJson(Map<String, dynamic>.from(e as Map)))
-              .toList();
-          _memoryCache = locs;
-          return locs;
-        }
+        final locs = list
+            .map(
+              (e) => WarehouseLocation.fromJson(
+                Map<String, dynamic>.from(e as Map),
+              ),
+            )
+            .toList();
+        _memoryCache = locs;
+        _hasLoaded = true;
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString(
+            _locationsKey,
+            jsonEncode(locs.map((e) => e.toJson()).toList()),
+          );
+        } catch (_) {}
+        return locs;
       }
     } catch (_) {
       // Fallback to cache or defaults
     }
 
-    if (_memoryCache.isNotEmpty) {
+    if (localList != null) {
+      _memoryCache = localList;
+      _hasLoaded = true;
+      return localList;
+    }
+
+    if (_hasLoaded) {
       return _memoryCache;
     }
 
     _memoryCache = List.from(_defaultLocations);
+    _hasLoaded = true;
     return _memoryCache;
   }
 
   Future<void> saveLocations(List<WarehouseLocation> locations) async {
     _memoryCache = List.from(locations);
+    _hasLoaded = true;
     final jsonList = locations.map((e) => e.toJson()).toList();
 
     try {
-      await SupabaseService.client.from('app_settings').upsert({
-        'key': 'warehouse_locations',
-        'value': jsonList,
-      });
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_locationsKey, jsonEncode(jsonList));
+    } catch (_) {}
+
+    try {
+      await SupabaseService.client.rpc(
+        'admin_update_settings',
+        params: {
+          'p_key': _locationsKey,
+          'p_value': jsonList,
+        },
+      );
     } catch (_) {
-      // If table upsert has RLS, try rpc
       try {
-        await SupabaseService.client.rpc(
-          'admin_update_settings',
-          params: {
-            'p_key': 'warehouse_locations',
-            'p_value': jsonList,
-          },
-        );
+        await SupabaseService.client.from('app_settings').upsert({
+          'key': _locationsKey,
+          'value': jsonList,
+        });
       } catch (_) {}
     }
   }

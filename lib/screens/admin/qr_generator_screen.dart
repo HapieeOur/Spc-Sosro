@@ -290,7 +290,7 @@ class _QrGeneratorScreenState extends ConsumerState<QrGeneratorScreen> {
                             children: pallets.map((plt) {
                               final isSelected = _currentQrData == plt.qrData;
                               return ChoiceChip(
-                                label: Text('${plt.code} (${plt.name})'),
+                                label: Text('${plt.code} • ${plt.locationName}'),
                                 selected: isSelected,
                                 selectedColor: AppColors.merahMuda,
                                 labelStyle: TextStyle(
@@ -303,8 +303,8 @@ class _QrGeneratorScreenState extends ConsumerState<QrGeneratorScreen> {
                                 onSelected: (_) {
                                   _updateQrData(
                                     plt.qrData,
-                                    'Palet ${plt.code} - ${plt.name}',
-                                    'Lokasi: ${plt.locationName} | Kapasitas: ${plt.totalCapacity} Dus',
+                                    'Palet ${plt.code} (${plt.locationName})',
+                                    'Lokasi: ${plt.locationName} | Gudang Sosro',
                                   );
                                 },
                               );
