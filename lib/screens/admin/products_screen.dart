@@ -1048,7 +1048,7 @@ class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
                   ),
                   Switch(
                     value: _isActive,
-                    activeThumbColor: AppColors.daun,
+                    activeColor: AppColors.daun,
                     activeTrackColor: AppColors.daun.withValues(alpha: 0.5),
                     onChanged: (val) => setState(() => _isActive = val),
                   ),
@@ -1294,8 +1294,9 @@ class _ProductTransactionHistorySheet extends ConsumerWidget {
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            DateFormatter.formatDate(
+                                            DateFormatter.formatTransactionDateTime(
                                               tx.transactionDate,
+                                              tx.createdAt,
                                             ),
                                             style: const TextStyle(
                                               fontSize: 12,

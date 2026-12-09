@@ -5,6 +5,7 @@ import 'package:spc_sosro/core/constants/app_constants.dart';
 import 'package:spc_sosro/core/theme/app_colors.dart';
 import 'package:spc_sosro/core/utils/date_formatter.dart';
 import 'package:spc_sosro/core/utils/number_formatter.dart';
+import 'package:spc_sosro/core/utils/transaction_date_grouper.dart';
 import 'package:spc_sosro/core/utils/transaction_filter.dart';
 import 'package:spc_sosro/core/utils/transaction_location_parser.dart';
 import 'package:spc_sosro/models/stock_transaction.dart';
@@ -13,6 +14,7 @@ import 'package:spc_sosro/providers/transaction_form_provider.dart';
 import 'package:spc_sosro/widgets/empty_state.dart';
 import 'package:spc_sosro/widgets/loading_view.dart';
 import 'package:spc_sosro/widgets/status_chip.dart';
+import 'package:spc_sosro/widgets/transaction_date_group_card.dart';
 
 final operatorHistoryFilterTypeProvider = StateProvider.autoDispose<TransactionType?>((ref) => null);
 final operatorHistorySearchProvider = StateProvider.autoDispose<String>((ref) => '');
@@ -49,6 +51,17 @@ class TransactionHistoryScreen extends ConsumerStatefulWidget {
 
 class _TransactionHistoryScreenState extends ConsumerState<TransactionHistoryScreen> {
   final TextEditingController _searchController = TextEditingController();
+  final Set<String> _expandedDateKeys = <String>{};
+
+  void _toggleDateGroup(String dateKey) {
+    setState(() {
+      if (_expandedDateKeys.contains(dateKey)) {
+        _expandedDateKeys.remove(dateKey);
+      } else {
+        _expandedDateKeys.add(dateKey);
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -109,6 +122,7 @@ class _TransactionHistoryScreenState extends ConsumerState<TransactionHistoryScr
     final transactionsAsync = ref.watch(operatorTransactionsProvider);
     final selectedType = ref.watch(operatorHistoryFilterTypeProvider);
     final dateRange = ref.watch(operatorHistoryDateRangeProvider);
+    final searchQuery = ref.watch(operatorHistorySearchProvider);
 
     String titleText = 'Riwayat Transaksi';
     if (selectedType == TransactionType.stockIn) {
@@ -302,13 +316,24 @@ class _TransactionHistoryScreenState extends ConsumerState<TransactionHistoryScr
                     );
                   }
 
+                  final groups = groupTransactionsByDate(transactions);
+                  final isSearching = searchQuery.trim().isNotEmpty;
+
                   return ListView.separated(
                     padding: const EdgeInsets.all(16),
-                    itemCount: transactions.length,
+                    itemCount: groups.length,
                     separatorBuilder: (_, index) => const SizedBox(height: 12),
                     itemBuilder: (context, idx) {
-                      final tx = transactions[idx];
-                      return _buildTransactionCard(context, tx);
+                      final group = groups[idx];
+                      final isExpanded =
+                          isSearching || _expandedDateKeys.contains(group.dateKey);
+
+                      return TransactionDateGroupCard(
+                        group: group,
+                        isExpanded: isExpanded,
+                        onToggle: () => _toggleDateGroup(group.dateKey),
+                        itemBuilder: _buildTransactionCard,
+                      );
                     },
                   );
                 },
@@ -491,7 +516,10 @@ class _TransactionHistoryScreenState extends ConsumerState<TransactionHistoryScr
                   ],
                 ),
                 Text(
-                  DateFormatter.formatDateTime(tx.transactionDate),
+                  DateFormatter.formatTransactionDateTime(
+                    tx.transactionDate,
+                    tx.createdAt,
+                  ),
                   style: const TextStyle(fontSize: 12, color: AppColors.abuTinta),
                 ),
               ],

@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:spc_sosro/core/theme/app_colors.dart';
 import 'package:spc_sosro/providers/location_provider.dart';
-import 'package:spc_sosro/providers/pallet_provider.dart';
 import 'package:spc_sosro/providers/products_provider.dart';
 import 'package:spc_sosro/services/qr_export_service.dart';
 import 'package:spc_sosro/widgets/app_button.dart';
@@ -19,7 +18,7 @@ class QrGeneratorScreen extends ConsumerStatefulWidget {
 
 class _QrGeneratorScreenState extends ConsumerState<QrGeneratorScreen> {
   final GlobalKey _qrBoundaryKey = GlobalKey();
-  int _categoryIndex = 0; // 0: Lokasi (Blok & Rak), 1: Palet, 2: Produk, 3: Custom
+  int _categoryIndex = 0; // 0: Lokasi (Blok & Rak), 1: Produk, 2: Custom
   final TextEditingController _customTextController = TextEditingController(text: 'A-01');
   final TextEditingController _titleController = TextEditingController(text: 'Blok A - Rak 01');
 
@@ -88,7 +87,6 @@ class _QrGeneratorScreenState extends ConsumerState<QrGeneratorScreen> {
   @override
   Widget build(BuildContext context) {
     final locationsAsync = ref.watch(warehouseLocationsProvider);
-    final palletsAsync = ref.watch(warehousePalletsProvider);
     final productsAsync = ref.watch(allProductsProvider);
 
     return Scaffold(
@@ -213,11 +211,9 @@ class _QrGeneratorScreenState extends ConsumerState<QrGeneratorScreen> {
                 children: [
                   _buildCategoryChip(0, 'Lokasi Gudang', Icons.grid_view_rounded),
                   const SizedBox(width: 8),
-                  _buildCategoryChip(1, 'Master Palet', Icons.pallet),
+                  _buildCategoryChip(1, 'Master Produk', Icons.local_drink),
                   const SizedBox(width: 8),
-                  _buildCategoryChip(2, 'Master Produk', Icons.local_drink),
-                  const SizedBox(width: 8),
-                  _buildCategoryChip(3, 'Teks Bebas / Custom', Icons.edit_note_rounded),
+                  _buildCategoryChip(2, 'Teks Bebas / Custom', Icons.edit_note_rounded),
                 ],
               ),
             ),
@@ -274,49 +270,7 @@ class _QrGeneratorScreenState extends ConsumerState<QrGeneratorScreen> {
                     loading: () => const Text('Memuat lokasi...'),
                     error: (e, _) => Text('Error: $e'),
                   ),
-                1 => palletsAsync.when(
-                    data: (pallets) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Pilih Master Palet:',
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                          ),
-                          const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: pallets.map((plt) {
-                              final isSelected = _currentQrData == plt.qrData;
-                              return ChoiceChip(
-                                label: Text('${plt.code} • ${plt.locationName}'),
-                                selected: isSelected,
-                                selectedColor: AppColors.merahMuda,
-                                labelStyle: TextStyle(
-                                  color: isSelected ? AppColors.merahSosro : AppColors.tinta,
-                                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                                ),
-                                side: BorderSide(
-                                  color: isSelected ? AppColors.merahSosro : AppColors.garis,
-                                ),
-                                onSelected: (_) {
-                                  _updateQrData(
-                                    plt.qrData,
-                                    'Palet ${plt.code} (${plt.locationName})',
-                                    'Lokasi: ${plt.locationName} | Gudang Sosro',
-                                  );
-                                },
-                              );
-                            }).toList(),
-                          ),
-                        ],
-                      );
-                    },
-                    loading: () => const Text('Memuat master palet...'),
-                    error: (e, _) => Text('Error: $e'),
-                  ),
-                2 => productsAsync.when(
+                1 => productsAsync.when(
                     data: (products) {
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -359,7 +313,7 @@ class _QrGeneratorScreenState extends ConsumerState<QrGeneratorScreen> {
                     loading: () => const Text('Memuat produk...'),
                     error: (e, _) => Text('Error: $e'),
                   ),
-                3 => Column(
+                2 => Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(

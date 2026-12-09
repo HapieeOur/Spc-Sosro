@@ -103,7 +103,17 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Must have zero RenderFlex overflow errors
+      // Collapsed date boxes must render without overflow on 360px phone
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('07 Des 2026'), findsOneWidget);
+      expect(find.textContaining('10 Nov 2026'), findsOneWidget);
+
+      // Tap both date boxes to expand and verify expanded cards also have zero overflow
+      await tester.tap(find.textContaining('07 Des 2026'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('10 Nov 2026'));
+      await tester.pumpAndSettle();
+
       expect(tester.takeException(), isNull);
       expect(find.textContaining('Blok A - Rak 01'), findsOneWidget);
       expect(find.text('Blok: Belum tercatat'), findsOneWidget);

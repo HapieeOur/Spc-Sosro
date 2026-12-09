@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:spc_sosro/core/utils/date_formatter.dart';
 import 'package:spc_sosro/core/utils/number_formatter.dart';
 import 'package:spc_sosro/core/utils/quantity_calculator.dart';
 import 'package:spc_sosro/core/utils/validators.dart';
@@ -87,6 +88,32 @@ void main() {
     test('formatDecimal formats with 2 decimals and comma', () {
       expect(NumberFormatter.formatDecimal(2.5), '2,50');
       expect(NumberFormatter.formatDecimal(10.0), '10,00');
+    });
+  });
+
+  group('DateFormatter Tests', () {
+    test('formatTransactionDateTime uses createdAt WIB time when transactionDate is date-only', () {
+      final dateOnly = DateTime.parse('2026-12-08'); // 00:00:00
+      final createdAtUtc = DateTime.utc(2026, 12, 8, 14, 22); // 21:22 WIB
+
+      final formatted = DateFormatter.formatTransactionDateTime(
+        dateOnly,
+        createdAtUtc,
+      );
+
+      expect(formatted, '08 Des 2026, 21.22 WIB');
+    });
+
+    test('formatTransactionDateTime preserves custom transaction date with realtime createdAt WIB time', () {
+      final customDate = DateTime.parse('2026-12-05'); // backdated
+      final createdAtUtc = DateTime.utc(2026, 12, 8, 1, 30); // 08:30 WIB
+
+      final formatted = DateFormatter.formatTransactionDateTime(
+        customDate,
+        createdAtUtc,
+      );
+
+      expect(formatted, '05 Des 2026, 08.30 WIB');
     });
   });
 }

@@ -50,6 +50,7 @@ class TransactionFormState {
   final TransactionType type;
   final String note;
   final DateTime? transactionDate;
+  final bool hasCustomDate;
   final WarehouseLocation? selectedLocation;
   final List<TransactionFormLine> lines;
   final String clientRequestId;
@@ -61,6 +62,7 @@ class TransactionFormState {
     required this.type,
     this.note = '',
     this.transactionDate,
+    this.hasCustomDate = false,
     this.selectedLocation,
     required this.lines,
     required this.clientRequestId,
@@ -78,6 +80,7 @@ class TransactionFormState {
     TransactionType? type,
     String? note,
     DateTime? transactionDate,
+    bool? hasCustomDate,
     WarehouseLocation? selectedLocation,
     bool clearLocation = false,
     List<TransactionFormLine>? lines,
@@ -90,6 +93,7 @@ class TransactionFormState {
       type: type ?? this.type,
       note: note ?? this.note,
       transactionDate: transactionDate ?? this.transactionDate,
+      hasCustomDate: hasCustomDate ?? this.hasCustomDate,
       selectedLocation: clearLocation ? null : (selectedLocation ?? this.selectedLocation),
       lines: lines ?? this.lines,
       clientRequestId: clientRequestId ?? this.clientRequestId,
@@ -120,7 +124,7 @@ class TransactionFormNotifier extends StateNotifier<TransactionFormState> {
   }
 
   void setTransactionDate(DateTime date) {
-    state = state.copyWith(transactionDate: date);
+    state = state.copyWith(transactionDate: date, hasCustomDate: true);
   }
 
   void setSelectedLocation(WarehouseLocation? location) {
@@ -217,7 +221,7 @@ class TransactionFormNotifier extends StateNotifier<TransactionFormState> {
         note: finalNote,
         clientRequestId: state.clientRequestId,
         items: items,
-        transactionDate: state.transactionDate,
+        transactionDate: state.hasCustomDate ? state.transactionDate : null,
       );
 
       state = state.copyWith(
@@ -236,6 +240,7 @@ class TransactionFormNotifier extends StateNotifier<TransactionFormState> {
     state = TransactionFormState(
       type: state.type,
       transactionDate: DateTime.now(),
+      hasCustomDate: false,
       lines: const [TransactionFormLine()],
       clientRequestId: const Uuid().v4(),
     );

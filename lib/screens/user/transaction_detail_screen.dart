@@ -143,7 +143,10 @@ class TransactionDetailScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        DateFormatter.formatDateTime(tx.transactionDate),
+                        DateFormatter.formatTransactionDateTime(
+                          tx.transactionDate,
+                          tx.createdAt,
+                        ),
                         style: const TextStyle(fontSize: 12, color: AppColors.abuTinta),
                       ),
                       const SizedBox(height: 12),

@@ -4,6 +4,7 @@ import 'package:spc_sosro/core/constants/app_constants.dart';
 import 'package:spc_sosro/core/theme/app_colors.dart';
 import 'package:spc_sosro/core/utils/date_formatter.dart';
 import 'package:spc_sosro/core/utils/number_formatter.dart';
+import 'package:spc_sosro/core/utils/transaction_date_grouper.dart';
 import 'package:spc_sosro/core/utils/transaction_filter.dart';
 import 'package:spc_sosro/core/utils/transaction_location_parser.dart';
 import 'package:spc_sosro/core/utils/validators.dart';
@@ -17,6 +18,7 @@ import 'package:spc_sosro/widgets/empty_state.dart';
 import 'package:spc_sosro/widgets/error_view.dart';
 import 'package:spc_sosro/widgets/loading_view.dart';
 import 'package:spc_sosro/widgets/status_chip.dart';
+import 'package:spc_sosro/widgets/transaction_date_group_card.dart';
 
 final adminSelectedTypeProvider = StateProvider.autoDispose<TransactionType?>(
   (ref) => null,
@@ -63,6 +65,17 @@ class AllTransactionsScreen extends ConsumerStatefulWidget {
 
 class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
   final TextEditingController _searchController = TextEditingController();
+  final Set<String> _expandedDateKeys = <String>{};
+
+  void _toggleDateGroup(String dateKey) {
+    setState(() {
+      if (_expandedDateKeys.contains(dateKey)) {
+        _expandedDateKeys.remove(dateKey);
+      } else {
+        _expandedDateKeys.add(dateKey);
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -217,6 +230,9 @@ class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
                                   ),
                                 );
                                 ref.invalidate(adminTransactionsProvider);
+                                ref.invalidate(dashboardProvider);
+                                ref.invalidate(stockSummaryProvider);
+                                ref.invalidate(adminMonthlyTrendProvider);
                               }
                             } catch (e) {
                               if (context.mounted) {
@@ -282,6 +298,7 @@ class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
         ref.invalidate(adminTransactionsProvider);
         ref.invalidate(dashboardProvider);
         ref.invalidate(stockSummaryProvider);
+        ref.invalidate(adminMonthlyTrendProvider);
       }
     } catch (e) {
       if (mounted) {
@@ -342,7 +359,7 @@ class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
                 ),
               ),
               Text(
-                'Dicatat: ${DateFormatter.formatDateTime(tx.createdAt)} WIB',
+                'Dicatat: ${DateFormatter.formatDateTime(tx.createdAt)}',
                 style: const TextStyle(
                   fontSize: 11.5,
                   color: AppColors.abuTinta,
@@ -535,6 +552,7 @@ class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
     final selectedType = ref.watch(adminSelectedTypeProvider);
     final selectedStatus = ref.watch(adminSelectedStatusProvider);
     final dateRange = ref.watch(adminDateRangeProvider);
+    final searchQuery = ref.watch(adminSearchQueryProvider);
     final transactionsAsync = ref.watch(adminTransactionsProvider);
 
     return Scaffold(
@@ -769,249 +787,23 @@ class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
                     );
                   }
 
+                  final groups = groupTransactionsByDate(transactions);
+                  final isSearching = searchQuery.trim().isNotEmpty;
+
                   return ListView.separated(
                     padding: const EdgeInsets.all(16),
-                    itemCount: transactions.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemCount: groups.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
                     itemBuilder: (context, index) {
-                      final tx = transactions[index];
-                      final isStockIn =
-                          tx.transactionType == TransactionType.stockIn;
-                      final locInfo = TransactionLocationInfo.parse(tx.note);
+                      final group = groups[index];
+                      final isExpanded =
+                          isSearching || _expandedDateKeys.contains(group.dateKey);
 
-                      return Card(
-                        color: AppColors.permukaan,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          side: const BorderSide(color: AppColors.garis),
-                        ),
-                        child: InkWell(
-                          onTap: () => _showDetailSheet(context, tx),
-                          borderRadius: BorderRadius.circular(10),
-                          child: Padding(
-                            padding: const EdgeInsets.all(14),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Row(
-                                        children: [
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 6,
-                                              vertical: 2,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: isStockIn
-                                                  ? AppColors.daunMuda
-                                                  : AppColors.biruTrukMuda,
-                                              borderRadius:
-                                                  BorderRadius.circular(4),
-                                            ),
-                                            child: Text(
-                                              isStockIn ? 'MASUK' : 'KELUAR',
-                                              style: TextStyle(
-                                                fontSize: 10,
-                                                fontWeight: FontWeight.bold,
-                                                color: isStockIn
-                                                    ? AppColors.daunTua
-                                                    : AppColors.biruTruk,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                            child: Text(
-                                              tx.transactionNo,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                fontFamily: 'monospace',
-                                                fontSize: 12.5,
-                                                fontWeight: FontWeight.bold,
-                                                color: AppColors.tinta,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    StatusChip(status: tx.status),
-                                    const SizedBox(width: 2),
-                                    SizedBox(
-                                      width: 30,
-                                      height: 30,
-                                      child: IconButton(
-                                        padding: EdgeInsets.zero,
-                                        constraints: const BoxConstraints(),
-                                        tooltip: 'Hapus Riwayat',
-                                        icon: const Icon(
-                                          Icons.delete_outline_rounded,
-                                          size: 18,
-                                          color: AppColors.bata,
-                                        ),
-                                        onPressed: () =>
-                                            _deleteHistory(context, tx),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 10),
-
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            'Operator: ${tx.operatorNameSnapshot}',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              color: AppColors.tinta,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            DateFormatter.formatDate(
-                                              tx.transactionDate,
-                                            ),
-                                            style: const TextStyle(
-                                              fontSize: 11.5,
-                                              color: AppColors.abuTinta,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.end,
-                                      children: [
-                                        Text(
-                                          '${NumberFormatter.formatNumber(tx.totalBoxes)} Dus',
-                                          style: const TextStyle(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.w700,
-                                            color: AppColors.tinta,
-                                          ),
-                                        ),
-                                        Text(
-                                          '${NumberFormatter.formatDecimal(tx.totalPalletEquivalent)} palet',
-                                          style: const TextStyle(
-                                            fontSize: 11,
-                                            color: AppColors.abuTinta,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                                if (tx.details.isNotEmpty) ...[
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    tx.details
-                                        .map((d) => d.productNameSnapshot)
-                                        .join(', '),
-                                    style: const TextStyle(
-                                      fontSize: 11.5,
-                                      color: AppColors.tinta,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
-                                const SizedBox(height: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 9,
-                                    vertical: 5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: locInfo.hasLocation
-                                        ? AppColors.merahMuda
-                                        : AppColors.kertas,
-                                    borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(
-                                      color: locInfo.hasLocation
-                                          ? AppColors.merahSosro.withValues(
-                                              alpha: 0.25,
-                                            )
-                                          : AppColors.garis,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        locInfo.hasLocation
-                                            ? Icons.location_on_outlined
-                                            : Icons.location_off_outlined,
-                                        size: 13,
-                                        color: locInfo.hasLocation
-                                            ? AppColors.merahSosro
-                                            : AppColors.abuTinta,
-                                      ),
-                                      const SizedBox(width: 5),
-                                      Flexible(
-                                        child: Text(
-                                          locInfo.displayBadgeText,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 11.5,
-                                            fontWeight: locInfo.hasLocation
-                                                ? FontWeight.w700
-                                                : FontWeight.w500,
-                                            color: locInfo.hasLocation
-                                                ? AppColors.merahSosro
-                                                : AppColors.abuTinta,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                if (locInfo.extraNote != null &&
-                                    locInfo.extraNote!.isNotEmpty) ...[
-                                  const SizedBox(height: 6),
-                                  Container(
-                                    width: double.infinity,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 6,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.kertas,
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                    child: Text(
-                                      locInfo.extraNote!,
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        color: AppColors.abuTinta,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
+                      return TransactionDateGroupCard(
+                        group: group,
+                        isExpanded: isExpanded,
+                        onToggle: () => _toggleDateGroup(group.dateKey),
+                        itemBuilder: _buildAdminTransactionCard,
                       );
                     },
                   );
@@ -1026,6 +818,237 @@ class _AllTransactionsScreenState extends ConsumerState<AllTransactionsScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildAdminTransactionCard(BuildContext context, StockTransaction tx) {
+    final isStockIn = tx.transactionType == TransactionType.stockIn;
+    final locInfo = TransactionLocationInfo.parse(tx.note);
+
+    return Card(
+      margin: EdgeInsets.zero,
+      color: AppColors.permukaan,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: const BorderSide(color: AppColors.garis),
+      ),
+      child: InkWell(
+        onTap: () => _showDetailSheet(context, tx),
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isStockIn
+                                ? AppColors.daunMuda
+                                : AppColors.biruTrukMuda,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            isStockIn ? 'MASUK' : 'KELUAR',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: isStockIn
+                                  ? AppColors.daunTua
+                                  : AppColors.biruTruk,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            tx.transactionNo,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.tinta,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  StatusChip(status: tx.status),
+                  const SizedBox(width: 2),
+                  SizedBox(
+                    width: 30,
+                    height: 30,
+                    child: IconButton(
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                      tooltip: 'Hapus Riwayat',
+                      icon: const Icon(
+                        Icons.delete_outline_rounded,
+                        size: 18,
+                        color: AppColors.bata,
+                      ),
+                      onPressed: () => _deleteHistory(context, tx),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Operator: ${tx.operatorNameSnapshot}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.tinta,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          DateFormatter.formatTransactionDateTime(
+                            tx.transactionDate,
+                            tx.createdAt,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.abuTinta,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        '${NumberFormatter.formatNumber(tx.totalBoxes)} Dus',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.tinta,
+                        ),
+                      ),
+                      Text(
+                        '${NumberFormatter.formatDecimal(tx.totalPalletEquivalent)} palet',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.abuTinta,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              if (tx.details.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  tx.details.map((d) => d.productNameSnapshot).join(', '),
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppColors.tinta,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                decoration: BoxDecoration(
+                  color: locInfo.hasLocation
+                      ? AppColors.merahMuda
+                      : AppColors.kertas,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(
+                    color: locInfo.hasLocation
+                        ? AppColors.merahSosro.withValues(alpha: 0.25)
+                        : AppColors.garis,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      locInfo.hasLocation
+                          ? Icons.location_on_outlined
+                          : Icons.location_off_outlined,
+                      size: 13,
+                      color: locInfo.hasLocation
+                          ? AppColors.merahSosro
+                          : AppColors.abuTinta,
+                    ),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        locInfo.displayBadgeText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: locInfo.hasLocation
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: locInfo.hasLocation
+                              ? AppColors.merahSosro
+                              : AppColors.abuTinta,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (locInfo.extraNote != null &&
+                  locInfo.extraNote!.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.kertas,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    locInfo.extraNote!,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppColors.abuTinta,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }

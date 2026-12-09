@@ -9,11 +9,9 @@ import 'package:spc_sosro/screens/admin/admin_shell.dart';
 import 'package:spc_sosro/screens/admin/all_transactions_screen.dart';
 import 'package:spc_sosro/screens/admin/correction_screen.dart';
 import 'package:spc_sosro/screens/admin/locations_screen.dart';
-import 'package:spc_sosro/screens/admin/pallets_screen.dart';
 import 'package:spc_sosro/screens/admin/products_screen.dart';
 import 'package:spc_sosro/screens/admin/qr_generator_screen.dart';
 import 'package:spc_sosro/screens/admin/reports_screen.dart';
-import 'package:spc_sosro/screens/admin/settings_screen.dart';
 import 'package:spc_sosro/screens/admin/users_screen.dart';
 import 'package:spc_sosro/screens/auth/login_screen.dart';
 import 'package:spc_sosro/screens/auth/register_screen.dart';
@@ -165,7 +163,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/admin/pallets',
-            builder: (context, state) => const PalletsScreen(),
+            // Fitur Master Palet dinonaktifkan sementara sesuai permintaan klien.
+            redirect: (_, _) => '/admin/dashboard',
           ),
           GoRoute(
             path: '/admin/qr-generator',
@@ -193,7 +192,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/admin/settings',
-            builder: (context, state) => const SettingsScreen(),
+            redirect: (_, _) => '/admin/dashboard',
           ),
           GoRoute(
             path: '/admin/activity',

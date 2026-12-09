@@ -12,6 +12,7 @@ import 'package:spc_sosro/widgets/empty_state.dart';
 import 'package:spc_sosro/widgets/loading_view.dart';
 import 'package:spc_sosro/widgets/pallet_meter.dart';
 import 'package:spc_sosro/widgets/product_thumbnail.dart';
+import 'package:spc_sosro/widgets/stock_detail_sheet.dart';
 
 final userStockSearchQueryProvider = StateProvider.autoDispose<String>((ref) => '');
 
@@ -301,7 +302,12 @@ class UserDashboardScreen extends ConsumerWidget {
                             separatorBuilder: (_, index) => const SizedBox(height: 12),
                             itemBuilder: (context, idx) {
                               final item = list[idx];
-                              return _buildProductStockCard(item, productImages[item.productId]);
+                              return _buildProductStockCard(
+                                context,
+                                ref,
+                                item,
+                                productImages[item.productId],
+                              );
                             },
                           );
                         },
@@ -463,25 +469,43 @@ class UserDashboardScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildProductStockCard(StockSummary stock, [String? imageUrl]) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: stock.isLowStock ? AppColors.kuningMarka : AppColors.garis,
-          width: stock.isLowStock ? 1.5 : 1,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
+  Widget _buildProductStockCard(
+    BuildContext context,
+    WidgetRef ref,
+    StockSummary stock, [
+    String? imageUrl,
+  ]) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () {
+        StockDetailSheet.show(
+          context,
+          items: [stock],
+          productImages: {stock.productId: imageUrl},
+          title: stock.name,
+          subtitle:
+              '${NumberFormatter.formatNumber(stock.stockBoxes)} dus • ${stock.fullPallets} palet utuh',
+          loadBlockBreakdown: (item) => loadProductBlockBreakdown(ref, item),
+        );
+      },
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: stock.isLowStock ? AppColors.kuningMarka : AppColors.garis,
+            width: stock.isLowStock ? 1.5 : 1,
           ),
-        ],
-      ),
-      child: Column(
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.02),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Row 1: Thumbnail, Code & Name + Stock Boxes
@@ -589,6 +613,7 @@ class UserDashboardScreen extends ConsumerWidget {
             minBoxes: stock.minStockBoxes,
           ),
         ],
+      ),
       ),
     );
   }

@@ -166,6 +166,7 @@ class TransactionRepository {
 
       final response = await query
           .order('transaction_date', ascending: false)
+          .order('created_at', ascending: false)
           .range(offset, offset + limit - 1);
 
       final deletedIds =
@@ -198,6 +199,7 @@ class TransactionRepository {
           .select('*, stock_transaction_details!inner(*)')
           .eq('stock_transaction_details.product_id', productId)
           .order('transaction_date', ascending: false)
+          .order('created_at', ascending: false)
           .limit(limit);
 
       final deletedIds =
@@ -217,7 +219,7 @@ class TransactionRepository {
     } catch (_) {
       // Fallback: ambil transaksi terbaru lalu saring berdasarkan detail produk.
       try {
-        final transactions = await fetchTransactions(limit: 200);
+        final transactions = await fetchTransactions(limit: limit > 200 ? limit : 200);
         return transactions
             .where(
               (tx) => tx.details.any((detail) => detail.productId == productId),

@@ -68,7 +68,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text(
-                          'Pilih Lokasi Blok / Rak / Palet',
+                          'Pilih Lokasi Blok & Rak',
                           style: TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.w700,
@@ -87,7 +87,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                     child: TextField(
                       controller: searchController,
                       decoration: InputDecoration(
-                        hintText: 'Cari kode, blok, rak, atau palet...',
+                        hintText: 'Cari kode, blok, atau rak...',
                         hintStyle: const TextStyle(fontSize: 13, color: AppColors.abuTinta),
                         prefixIcon: const Icon(Icons.search, size: 20, color: AppColors.abuTinta),
                         suffixIcon: searchQuery.isNotEmpty
@@ -118,7 +118,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                   const Divider(height: 1, color: AppColors.garis),
                   Expanded(
                     child: filtered.isEmpty
-                        ? const Center(child: Text('Tidak ada data lokasi atau palet yang cocok'))
+                        ? const Center(child: Text('Tidak ada data lokasi Blok & Rak yang cocok'))
                         : ListView.separated(
                             itemCount: filtered.length,
                             separatorBuilder: (_, unused) => const Divider(height: 1, color: AppColors.garis),
@@ -375,19 +375,25 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                                 ),
                               ],
                             ),
-                            if (isIn && formState.selectedLocation != null) ...[
+                            if (formState.selectedLocation != null) ...[
                               const SizedBox(height: 6),
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
-                                  const Text('Lokasi Penyimpanan:',
-                                      style: TextStyle(fontSize: 12, color: AppColors.abuTinta)),
                                   Text(
-                                    '${formState.selectedLocation!.displayName} (${formState.selectedLocation!.code})',
-                                    style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.bold,
-                                        color: AppColors.merahSosro),
+                                    isIn ? 'Lokasi Penyimpanan:' : 'Lokasi Pengambilan:',
+                                    style: const TextStyle(fontSize: 12, color: AppColors.abuTinta),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      '${formState.selectedLocation!.displayName} (${formState.selectedLocation!.code})',
+                                      textAlign: TextAlign.end,
+                                      style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                          color: AppColors.merahSosro),
+                                    ),
                                   ),
                                 ],
                               ),
@@ -406,10 +412,11 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                       ),
                       const SizedBox(height: 8),
                       // List Item
-                      for (int i = 0; i < formState.lines.length; i++) ...[
-                        _buildPreviewLineCard(i + 1, formState.lines[i]),
-                        const SizedBox(height: 8),
-                      ],
+                      for (int i = 0; i < formState.lines.length; i++)
+                        if (formState.lines[i].product != null) ...[
+                          _buildPreviewLineCard(i + 1, formState.lines[i]),
+                          const SizedBox(height: 8),
+                        ],
                       const SizedBox(height: 16),
                       // Total Akhir
                       Container(
@@ -498,7 +505,8 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
   }
 
   Widget _buildPreviewLineCard(int index, TransactionFormLine line) {
-    final p = line.product!;
+    final p = line.product;
+    if (p == null) return const SizedBox.shrink();
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -630,6 +638,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                   ref.read(transactionFormFamily(widget.type).notifier).reset();
                   ref.invalidate(dashboardProvider);
                   ref.invalidate(stockSummaryProvider);
+                  ref.invalidate(adminMonthlyTrendProvider);
                   context.go('/user/dashboard');
                 },
                 child: const Text('Kembali ke Dashboard', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -844,136 +853,147 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                           ),
                         ),
                         const SizedBox(height: 14),
+                      ],
 
-                        // Lokasi Blok & Rak + QR Scanner
-                        Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: AppColors.garis),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  const Row(
+                      // Lokasi Blok & Rak + QR Scanner (untuk Barang Masuk & Barang Keluar)
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.garis),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Row(
                                     children: [
-                                      Icon(Icons.warehouse_rounded, size: 18, color: AppColors.merahSosro),
-                                      SizedBox(width: 8),
-                                      Text(
-                                        'Lokasi Gudang (Blok & Rak)',
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.bold,
-                                          color: AppColors.tinta,
+                                      const Icon(Icons.warehouse_rounded, size: 18, color: AppColors.merahSosro),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          isIn
+                                              ? 'Lokasi Simpan (Blok & Rak)'
+                                              : 'Lokasi Keluar (Blok & Rak)',
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.bold,
+                                            color: AppColors.tinta,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
                                         ),
                                       ),
                                     ],
                                   ),
-                                  // Button Pindai QR
-                                  ElevatedButton.icon(
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: AppColors.merahSosro,
-                                      foregroundColor: Colors.white,
-                                      elevation: 0,
-                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                    ),
-                                    icon: const Icon(Icons.qr_code_scanner, size: 16),
-                                    label: const Text('Scan QR', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                                    onPressed: () {
-                                      final locations = locationsAsync.maybeWhen(
-                                        data: (list) => list,
-                                        orElse: () => <WarehouseLocation>[],
-                                      );
-                                      QrScanModal.show(
-                                        context,
-                                        locations: locations,
-                                        onLocationSelected: (loc) {
-                                          ref
-                                              .read(transactionFormFamily(widget.type).notifier)
-                                              .setSelectedLocation(loc);
-                                        },
-                                      );
-                                    },
+                                ),
+                                const SizedBox(width: 8),
+                                // Button Pindai QR
+                                ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: AppColors.merahSosro,
+                                    foregroundColor: Colors.white,
+                                    elevation: 0,
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                                   ),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              InkWell(
-                                onTap: () {
-                                  final locations = locationsAsync.maybeWhen(
-                                    data: (list) => list,
-                                    orElse: () => <WarehouseLocation>[],
-                                  );
-                                  _showLocationPicker(locations);
-                                },
-                                borderRadius: BorderRadius.circular(10),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                                  decoration: BoxDecoration(
-                                    color: formState.selectedLocation != null ? AppColors.merahMuda : AppColors.kertas,
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(
-                                      color: formState.selectedLocation != null ? AppColors.merahSosro.withValues(alpha: 0.5) : AppColors.garis,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        Icons.grid_view_rounded,
-                                        size: 20,
-                                        color: formState.selectedLocation != null ? AppColors.merahSosro : AppColors.abuTinta,
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        child: formState.selectedLocation != null
-                                            ? Column(
-                                                crossAxisAlignment: CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(
-                                                    formState.selectedLocation!.displayName,
-                                                    style: const TextStyle(
-                                                      fontSize: 14,
-                                                      fontWeight: FontWeight.w800,
-                                                      color: AppColors.tinta,
-                                                    ),
-                                                  ),
-                                                  Text(
-                                                    'Kode: ${formState.selectedLocation!.code}',
-                                                    style: const TextStyle(fontSize: 11, color: AppColors.abuTinta),
-                                                  ),
-                                                ],
-                                              )
-                                            : const Text(
-                                                'Ketuk untuk memilih Blok & Rak...',
-                                                style: TextStyle(
-                                                  fontSize: 13,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: AppColors.abuTinta,
-                                                ),
-                                              ),
-                                      ),
-                                      if (formState.selectedLocation != null)
-                                        IconButton(
-                                          icon: const Icon(Icons.close, size: 18, color: AppColors.bata),
-                                          onPressed: () {
-                                            ref.read(transactionFormFamily(widget.type).notifier).setSelectedLocation(null);
-                                          },
-                                        )
-                                      else
-                                        const Icon(Icons.arrow_drop_down, color: AppColors.abuTinta),
-                                    ],
+                                  icon: const Icon(Icons.qr_code_scanner, size: 16),
+                                  label: const Text('Scan QR', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                                  onPressed: () {
+                                    final locations = locationsAsync.maybeWhen(
+                                      data: (list) => list,
+                                      orElse: () => <WarehouseLocation>[],
+                                    );
+                                    QrScanModal.show(
+                                      context,
+                                      locations: locations,
+                                      onLocationSelected: (loc) {
+                                        ref
+                                            .read(transactionFormFamily(widget.type).notifier)
+                                            .setSelectedLocation(loc);
+                                      },
+                                    );
+                                  },
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            InkWell(
+                              onTap: () {
+                                final locations = locationsAsync.maybeWhen(
+                                  data: (list) => list,
+                                  orElse: () => <WarehouseLocation>[],
+                                );
+                                _showLocationPicker(locations);
+                              },
+                              borderRadius: BorderRadius.circular(10),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                decoration: BoxDecoration(
+                                  color: formState.selectedLocation != null ? AppColors.merahMuda : AppColors.kertas,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: formState.selectedLocation != null ? AppColors.merahSosro.withValues(alpha: 0.5) : AppColors.garis,
                                   ),
                                 ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Icons.grid_view_rounded,
+                                      size: 20,
+                                      color: formState.selectedLocation != null ? AppColors.merahSosro : AppColors.abuTinta,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: formState.selectedLocation != null
+                                          ? Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  formState.selectedLocation!.displayName,
+                                                  style: const TextStyle(
+                                                    fontSize: 14,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: AppColors.tinta,
+                                                  ),
+                                                ),
+                                                Text(
+                                                  'Kode: ${formState.selectedLocation!.code}',
+                                                  style: const TextStyle(fontSize: 11, color: AppColors.abuTinta),
+                                                ),
+                                              ],
+                                            )
+                                          : Text(
+                                              isIn
+                                                  ? 'Ketuk untuk memilih Blok & Rak tujuan...'
+                                                  : 'Ketuk untuk memilih Blok & Rak asal keluar...',
+                                              style: const TextStyle(
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w600,
+                                                color: AppColors.abuTinta,
+                                              ),
+                                            ),
+                                    ),
+                                    if (formState.selectedLocation != null)
+                                      IconButton(
+                                        icon: const Icon(Icons.close, size: 18, color: AppColors.bata),
+                                        onPressed: () {
+                                          ref.read(transactionFormFamily(widget.type).notifier).setSelectedLocation(null);
+                                        },
+                                      )
+                                    else
+                                      const Icon(Icons.arrow_drop_down, color: AppColors.abuTinta),
+                                  ],
+                                ),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                       const SizedBox(height: 20),
 
                       // Section Title & Counter

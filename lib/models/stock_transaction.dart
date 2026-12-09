@@ -41,32 +41,43 @@ class StockTransaction {
   });
 
   factory StockTransaction.fromJson(Map<String, dynamic> json) {
+    final rawType = json['transaction_type']?.toString().trim().toLowerCase() ?? '';
+    final rawStatus = json['status']?.toString().trim().toLowerCase() ?? '';
+    final parsedCreatedAt = json['created_at'] != null
+        ? (DateTime.tryParse(json['created_at'].toString()) ?? DateTime.now())
+        : DateTime.now();
+    final parsedTxDate = json['transaction_date'] != null
+        ? (DateTime.tryParse(json['transaction_date'].toString()) ?? parsedCreatedAt)
+        : parsedCreatedAt;
+
     return StockTransaction(
-      id: json['id'] as String,
-      transactionNo: json['transaction_no'] as String,
+      id: json['id']?.toString() ?? '',
+      transactionNo: json['transaction_no']?.toString() ?? '',
       transactionType: TransactionType.values.firstWhere(
         (e) =>
-            e.value == json['transaction_type'] ||
-            e.name == json['transaction_type'],
+            e.value.toLowerCase() == rawType ||
+            e.name.toLowerCase() == rawType,
+        orElse: () => TransactionType.stockIn,
       ),
-      transactionDate: DateTime.parse(json['transaction_date'] as String),
-      operatorId: json['operator_id'] as String,
-      operatorNameSnapshot: json['operator_name_snapshot'] as String,
-      note: json['note'] as String?,
+      transactionDate: parsedTxDate,
+      operatorId: json['operator_id']?.toString() ?? '',
+      operatorNameSnapshot: json['operator_name_snapshot']?.toString() ?? '-',
+      note: json['note']?.toString(),
       status: TransactionStatus.values.firstWhere(
-        (e) => e.name == json['status'] as String,
+        (e) => e.name.toLowerCase() == rawStatus,
+        orElse: () => TransactionStatus.posted,
       ),
-      totalBoxes: json['total_boxes'] as int,
+      totalBoxes: (json['total_boxes'] as num?)?.toInt() ?? 0,
       totalPalletEquivalent:
-          (json['total_pallet_equivalent'] as num).toDouble(),
-      clientRequestId: json['client_request_id'] as String,
-      correctionOfId: json['correction_of_id'] as String?,
+          (json['total_pallet_equivalent'] as num?)?.toDouble() ?? 0.0,
+      clientRequestId: json['client_request_id']?.toString() ?? '',
+      correctionOfId: json['correction_of_id']?.toString(),
       voidedAt: json['voided_at'] != null
-          ? DateTime.parse(json['voided_at'] as String)
+          ? DateTime.tryParse(json['voided_at'].toString())
           : null,
-      voidedBy: json['voided_by'] as String?,
-      voidReason: json['void_reason'] as String?,
-      createdAt: DateTime.parse(json['created_at'] as String),
+      voidedBy: json['voided_by']?.toString(),
+      voidReason: json['void_reason']?.toString(),
+      createdAt: parsedCreatedAt,
       details: ((json['details'] ?? json['stock_transaction_details']) as List<dynamic>?)
               ?.map((e) => StockTransactionDetail.fromJson(
                   e as Map<String, dynamic>))

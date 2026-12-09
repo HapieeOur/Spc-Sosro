@@ -1,7 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:spc_sosro/core/constants/app_constants.dart';
 import 'package:spc_sosro/core/errors/error_mapper.dart';
+import 'package:spc_sosro/models/activity_log.dart';
 import 'package:spc_sosro/models/dashboard_data.dart';
-import 'package:spc_sosro/models/stock_opening_balance.dart';
 import 'package:spc_sosro/models/stock_summary.dart';
 import 'package:spc_sosro/models/stock_transaction.dart';
 import 'package:spc_sosro/services/deleted_records_registry.dart';
@@ -46,10 +47,34 @@ class StockRepository {
     return result;
   }
 
+  /// Menentukan waktu referensi "hari ini" yang tahan terhadap perbedaan jam perangkat vs server Supabase.
+  static DateTime resolveReferenceNow({
+    DateTime? clientNow,
+    int? sessionExpiresAtSeconds,
+  }) {
+    final localNow = clientNow ?? DateTime.now();
+    if (sessionExpiresAtSeconds == null || sessionExpiresAtSeconds <= 0) {
+      return localNow;
+    }
+
+    final serverEstimateUtc = DateTime.fromMillisecondsSinceEpoch(
+      (sessionExpiresAtSeconds - 1800) * 1000,
+      isUtc: true,
+    );
+    if (localNow.toUtc().difference(serverEstimateUtc).abs() >
+        const Duration(hours: 12)) {
+      final wib = serverEstimateUtc.add(const Duration(hours: 7));
+      return DateTime(wib.year, wib.month, wib.day, wib.hour, wib.minute, wib.second);
+    }
+    return localNow;
+  }
+
   Future<List<MonthTrend>> getMonthlyTrends({int months = 6}) async {
+    final refNow = resolveReferenceNow(
+      sessionExpiresAtSeconds: SupabaseService.auth.currentSession?.expiresAt,
+    );
     try {
-      final now = DateTime.now();
-      final startDate = DateTime(now.year, now.month - (months - 1), 1);
+      final startDate = DateTime(refNow.year, refNow.month - (months - 1), 1);
       final startStr = startDate.toIso8601String().split('T').first;
 
       final response = await SupabaseService.client
@@ -72,9 +97,9 @@ class StockRepository {
         (tx) => tx.id,
       );
 
-      return aggregateMonthlyTrends(transactions, now: now, monthCount: months);
+      return aggregateMonthlyTrends(transactions, now: refNow, monthCount: months);
     } catch (_) {
-      return aggregateMonthlyTrends(const [], monthCount: months);
+      return aggregateMonthlyTrends(const [], now: refNow, monthCount: months);
     }
   }
 
@@ -128,86 +153,151 @@ class StockRepository {
     }
   }
 
-  Future<DashboardData> getDashboardSummary() async {
-    try {
-      final response = await SupabaseService.client.rpc('get_dashboard_summary');
-      final raw = DashboardData.fromJson(Map<String, dynamic>.from(response as Map));
-      final deletedProductIds =
-          await DeletedRecordsRegistry.instance.getDeletedProductIds();
-      if (deletedProductIds.isEmpty) return raw;
+  /// Mengagregasi transaksi [posted] untuk ringkasan hari ini dan tren harian.
+  static ({
+    int todayInBoxes,
+    int todayOutBoxes,
+    double todayInPalletEquivalent,
+    double todayOutPalletEquivalent,
+    List<DayTrend> sevenDayTrend,
+  }) aggregateDashboardTransactions(
+    List<StockTransaction> transactions, {
+    DateTime? now,
+    int dayCount = 7,
+  }) {
+    final refNow = now ?? DateTime.now();
+    final today = DateTime(refNow.year, refNow.month, refNow.day);
 
-      return DashboardData(
-        todayInBoxes: raw.todayInBoxes,
-        todayOutBoxes: raw.todayOutBoxes,
-        todayInPalletEquivalent: raw.todayInPalletEquivalent,
-        todayOutPalletEquivalent: raw.todayOutPalletEquivalent,
-        stockByProduct: DeletedRecordsRegistry.filterOutDeleted(
-          raw.stockByProduct,
-          deletedProductIds,
-          (s) => s.productId,
-        ),
-        lowStock: DeletedRecordsRegistry.filterOutDeleted(
-          raw.lowStock,
-          deletedProductIds,
-          (s) => s.productId,
-        ),
-        recentActivity: raw.recentActivity,
-        sevenDayTrend: raw.sevenDayTrend,
-      );
-    } catch (e) {
-      // Fallback anggun jika RPC get_dashboard_summary di PostgreSQL belum diperbarui
-      try {
-        final stockList = await getStockSummary();
-        final lowStock = stockList.where((p) => p.isLowStock).toList();
-        return DashboardData(
-          todayInBoxes: 0,
-          todayOutBoxes: 0,
-          todayInPalletEquivalent: 0.0,
-          todayOutPalletEquivalent: 0.0,
-          stockByProduct: stockList,
-          lowStock: lowStock,
-          recentActivity: [],
-          sevenDayTrend: [],
+    var todayInBoxes = 0;
+    var todayOutBoxes = 0;
+    var todayInPalletEquivalent = 0.0;
+    var todayOutPalletEquivalent = 0.0;
+    final buckets = <String, ({int inBoxes, int outBoxes})>{};
+
+    for (final tx in transactions) {
+      if (tx.status != TransactionStatus.posted) continue;
+
+      final localDate = tx.transactionDate.isUtc
+          ? tx.transactionDate.toLocal()
+          : tx.transactionDate;
+      final txDay = DateTime(localDate.year, localDate.month, localDate.day);
+      final key = '${txDay.year}-${txDay.month}-${txDay.day}';
+      final prev = buckets[key] ?? (inBoxes: 0, outBoxes: 0);
+
+      if (tx.transactionType == TransactionType.stockIn) {
+        buckets[key] = (
+          inBoxes: prev.inBoxes + tx.totalBoxes,
+          outBoxes: prev.outBoxes,
         );
-      } catch (_) {
-        throw ErrorMapper.mapSupabaseError(e);
+        if (txDay == today) {
+          todayInBoxes += tx.totalBoxes;
+          todayInPalletEquivalent += tx.totalPalletEquivalent;
+        }
+      } else {
+        buckets[key] = (
+          inBoxes: prev.inBoxes,
+          outBoxes: prev.outBoxes + tx.totalBoxes,
+        );
+        if (txDay == today) {
+          todayOutBoxes += tx.totalBoxes;
+          todayOutPalletEquivalent += tx.totalPalletEquivalent;
+        }
       }
     }
+
+    final sevenDayTrend = <DayTrend>[];
+    for (int i = dayCount - 1; i >= 0; i--) {
+      final day = DateTime(today.year, today.month, today.day - i);
+      final key = '${day.year}-${day.month}-${day.day}';
+      final sums = buckets[key] ?? (inBoxes: 0, outBoxes: 0);
+      sevenDayTrend.add(
+        DayTrend(
+          date: day,
+          inBoxes: sums.inBoxes,
+          outBoxes: sums.outBoxes,
+        ),
+      );
+    }
+
+    return (
+      todayInBoxes: todayInBoxes,
+      todayOutBoxes: todayOutBoxes,
+      todayInPalletEquivalent: todayInPalletEquivalent,
+      todayOutPalletEquivalent: todayOutPalletEquivalent,
+      sevenDayTrend: sevenDayTrend,
+    );
   }
 
-  Future<void> adminSetOpeningBalance({
-    required String productId,
-    required int qtyBoxes,
-    required DateTime effectiveDate,
-    required String note,
-  }) async {
+  Future<DashboardData> getDashboardSummary() async {
+    final stockList = await getStockSummary();
+    final lowStock = stockList.where((p) => p.isLowStock).toList();
+
+    final refNow = resolveReferenceNow(
+      sessionExpiresAtSeconds: SupabaseService.auth.currentSession?.expiresAt,
+    );
+
+    List<StockTransaction> transactions = const [];
     try {
-      await SupabaseService.client.rpc(
-        'admin_set_opening_balance',
-        params: {
-          'p_product_id': productId,
-          'p_qty_boxes': qtyBoxes,
-          'p_effective_date': effectiveDate.toIso8601String().split('T').first,
-          'p_note': note,
-        },
+      final txResponse = await SupabaseService.client
+          .from('stock_transactions')
+          .select()
+          .eq('status', 'posted')
+          .order('created_at', ascending: false)
+          .limit(300);
+
+      Set<String> deletedTxIds = <String>{};
+      try {
+        deletedTxIds =
+            await DeletedRecordsRegistry.instance.getDeletedTransactionIds();
+      } catch (_) {}
+
+      final parsed = <StockTransaction>[];
+      for (final item in txResponse as List) {
+        try {
+          parsed.add(
+            StockTransaction.fromJson(Map<String, dynamic>.from(item as Map)),
+          );
+        } catch (parseErr) {
+          debugPrint('Skip invalid dashboard transaction row: $parseErr');
+        }
+      }
+
+      transactions = DeletedRecordsRegistry.filterOutDeleted(
+        parsed,
+        deletedTxIds,
+        (tx) => tx.id,
       );
     } catch (e) {
-      throw ErrorMapper.mapSupabaseError(e);
+      debugPrint('Dashboard transactions query error: $e');
+      transactions = const [];
     }
-  }
 
-  Future<List<StockOpeningBalance>> fetchOpeningBalances() async {
+    final agg = aggregateDashboardTransactions(transactions, now: refNow);
+
+    List<ActivityLog> recentActivity = const [];
     try {
-      final response = await SupabaseService.client
-          .from('stock_opening_balances')
+      final logResponse = await SupabaseService.client
+          .from('activity_logs')
           .select()
-          .order('effective_date', ascending: false);
+          .order('created_at', ascending: false)
+          .limit(10);
 
-      return (response as List)
-          .map((json) => StockOpeningBalance.fromJson(json as Map<String, dynamic>))
+      recentActivity = (logResponse as List)
+          .map((json) => ActivityLog.fromJson(json as Map<String, dynamic>))
           .toList();
-    } catch (e) {
-      throw ErrorMapper.mapSupabaseError(e);
+    } catch (_) {
+      recentActivity = const [];
     }
+
+    return DashboardData(
+      todayInBoxes: agg.todayInBoxes,
+      todayOutBoxes: agg.todayOutBoxes,
+      todayInPalletEquivalent: agg.todayInPalletEquivalent,
+      todayOutPalletEquivalent: agg.todayOutPalletEquivalent,
+      stockByProduct: stockList,
+      lowStock: lowStock,
+      recentActivity: recentActivity,
+      sevenDayTrend: agg.sevenDayTrend,
+    );
   }
 }

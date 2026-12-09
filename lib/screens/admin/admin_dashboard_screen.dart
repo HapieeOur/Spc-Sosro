@@ -113,7 +113,9 @@ class AdminDashboardScreen extends ConsumerWidget {
                     InkWell(
                       onTap: () {
                         ref.invalidate(dashboardProvider);
+                        ref.invalidate(adminMonthlyTrendProvider);
                         ref.invalidate(allProfilesProvider);
+                        ref.invalidate(allProductsProvider);
                       },
                       borderRadius: BorderRadius.circular(12),
                       child: Container(
@@ -376,6 +378,7 @@ class AdminDashboardScreen extends ConsumerWidget {
         title: 'Stok Fisik Gudang',
         subtitle:
             '${NumberFormatter.formatNumber(totalBoxes)} dus • $totalPallets palet utuh • ${data.stockByProduct.length} produk',
+        loadBlockBreakdown: (item) => loadProductBlockBreakdown(ref, item),
       );
     }
 
@@ -387,7 +390,7 @@ class AdminDashboardScreen extends ConsumerWidget {
           children: [
             Expanded(
               child: _buildTactileCard(
-                label: 'Barang Masuk',
+                label: 'Masuk Hari Ini',
                 value: '${NumberFormatter.formatNumber(data.todayInBoxes)} Dus',
                 subtitle:
                     '≈ ${NumberFormatter.formatDecimal(data.todayInPalletEquivalent)} Palet',
@@ -400,7 +403,7 @@ class AdminDashboardScreen extends ConsumerWidget {
             const SizedBox(width: 12),
             Expanded(
               child: _buildTactileCard(
-                label: 'Barang Keluar',
+                label: 'Keluar Hari Ini',
                 value:
                     '${NumberFormatter.formatNumber(data.todayOutBoxes)} Dus',
                 subtitle:
@@ -484,8 +487,8 @@ class AdminDashboardScreen extends ConsumerWidget {
           builder: (context, constraints) {
             final isWide = constraints.maxWidth > 650;
             return GridView.count(
-              crossAxisCount: isWide ? 8 : 4,
-              childAspectRatio: isWide ? 1.25 : 0.95,
+              crossAxisCount: isWide ? 6 : 3,
+              childAspectRatio: isWide ? 1.25 : 1.05,
               crossAxisSpacing: 8,
               mainAxisSpacing: 8,
               shrinkWrap: true,
@@ -506,14 +509,6 @@ class AdminDashboardScreen extends ConsumerWidget {
                   tintColor: AppColors.merahSosro,
                   tintBg: AppColors.merahMuda,
                   onTap: () => context.go('/admin/products'),
-                ),
-                _buildActionTile(
-                  icon: Icons.pallet,
-                  label: 'Master Palet',
-                  subtitle: 'Palet & Baris',
-                  tintColor: AppColors.merahSosro,
-                  tintBg: AppColors.merahMuda,
-                  onTap: () => context.push('/admin/pallets'),
                 ),
                 _buildActionTile(
                   icon: Icons.qr_code_2_rounded,
@@ -546,14 +541,6 @@ class AdminDashboardScreen extends ConsumerWidget {
                   tintColor: AppColors.merahSosro,
                   tintBg: AppColors.merahMuda,
                   onTap: () => context.go('/admin/users'),
-                ),
-                _buildActionTile(
-                  icon: Icons.account_balance_wallet_outlined,
-                  label: 'Saldo Awal',
-                  subtitle: 'Opname Stok',
-                  tintColor: AppColors.merahSosro,
-                  tintBg: AppColors.merahMuda,
-                  onTap: () => context.go('/admin/settings'),
                 ),
               ],
             );
@@ -698,6 +685,7 @@ class AdminDashboardScreen extends ConsumerWidget {
               .map(
                 (summary) => _buildModernStockCard(
                   context,
+                  ref,
                   summary,
                   productImages[summary.productId],
                 ),
@@ -919,9 +907,10 @@ class AdminDashboardScreen extends ConsumerWidget {
     );
   }
 
-  // Komponen Kartu Stok Produk Modern (bisa diklik untuk rincian fisik)
+  // Komponen Kartu Stok Produk Modern (bisa diklik untuk rincian fisik & blok)
   Widget _buildModernStockCard(
     BuildContext context,
+    WidgetRef ref,
     StockSummary summary, [
     String? imageUrl,
   ]) {
@@ -939,6 +928,7 @@ class AdminDashboardScreen extends ConsumerWidget {
               title: summary.name,
               subtitle:
                   '${NumberFormatter.formatNumber(summary.stockBoxes)} dus • ${summary.fullPallets} palet utuh',
+              loadBlockBreakdown: (item) => loadProductBlockBreakdown(ref, item),
             );
           },
           child: Container(
@@ -1193,22 +1183,19 @@ class _AdminAnalyticsCardState extends ConsumerState<_AdminAnalyticsCard> {
 
     if (!_isMonthly) {
       // 1. Mode Mingguan (7 Hari Terakhir)
-      for (int i = 6; i >= 0; i--) {
-        final targetDate = now.subtract(Duration(days: i));
-        final label = _dayNames[targetDate.weekday - 1];
-        labels.add(label);
+      final dailySeries = widget.trends.isNotEmpty
+          ? widget.trends
+          : List.generate(7, (idx) {
+              final targetDate = now.subtract(Duration(days: 6 - idx));
+              return DayTrend(date: targetDate, inBoxes: 0, outBoxes: 0);
+            });
 
-        final matching = widget.trends.cast<DayTrend?>().firstWhere(
-          (t) =>
-              t != null &&
-              t.date.year == targetDate.year &&
-              t.date.month == targetDate.month &&
-              t.date.day == targetDate.day,
-          orElse: () => null,
-        );
+      for (int i = 0; i < dailySeries.length; i++) {
+        final t = dailySeries[i];
+        labels.add(_dayNames[t.date.weekday - 1]);
 
-        final inQty = (matching?.inBoxes ?? 0).toDouble();
-        final outQty = (matching?.outBoxes ?? 0).toDouble();
+        final inQty = t.inBoxes.toDouble();
+        final outQty = t.outBoxes.toDouble();
 
         totalIn += inQty.toInt();
         totalOut += outQty.toInt();
@@ -1218,7 +1205,7 @@ class _AdminAnalyticsCardState extends ConsumerState<_AdminAnalyticsCard> {
 
         barGroups.add(
           BarChartGroupData(
-            x: 6 - i,
+            x: i,
             barRods: [
               BarChartRodData(
                 toY: inQty,

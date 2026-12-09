@@ -1104,7 +1104,7 @@ class _EditUserSheetState extends ConsumerState<_EditUserSheet> {
               ),
               const SizedBox(height: 6),
               DropdownButtonFormField<AppRole>(
-                initialValue: _selectedRole,
+                value: _selectedRole,
                 decoration: InputDecoration(
                   filled: true,
                   fillColor: AppColors.kertas,
@@ -1161,7 +1161,7 @@ class _EditUserSheetState extends ConsumerState<_EditUserSheet> {
                     ),
                   ),
                   value: _isActive,
-                  activeThumbColor: AppColors.daun,
+                  activeColor: AppColors.daun,
                   activeTrackColor: AppColors.daun.withValues(alpha: 0.5),
                   onChanged: (val) => setState(() => _isActive = val),
                 ),
