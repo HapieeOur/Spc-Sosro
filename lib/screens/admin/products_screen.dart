@@ -461,7 +461,6 @@ class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
   late TextEditingController _nameController;
   late TextEditingController _rowsController;
   late TextEditingController _boxesPerRowController;
-  late TextEditingController _minStockController;
   String? _imageUrl;
   bool _isActive = true;
   bool _isLoading = false;
@@ -478,9 +477,6 @@ class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
     _boxesPerRowController = TextEditingController(
       text: p != null ? '${p.boxesPerRow}' : '10',
     );
-    _minStockController = TextEditingController(
-      text: p != null ? '${p.minStockBoxes}' : '50',
-    );
     _imageUrl = p?.imageUrl;
     _isActive = p?.isActive ?? true;
   }
@@ -491,7 +487,6 @@ class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
     _nameController.dispose();
     _rowsController.dispose();
     _boxesPerRowController.dispose();
-    _minStockController.dispose();
     super.dispose();
   }
 
@@ -787,7 +782,7 @@ class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
               name: _nameController.text.trim(),
               rowsPerPallet: int.parse(_rowsController.text.trim()),
               boxesPerRow: int.parse(_boxesPerRowController.text.trim()),
-              minStockBoxes: int.parse(_minStockController.text.trim()),
+              minStockBoxes: 0,
               isActive: _isActive,
               imageUrl: _imageUrl,
             );
@@ -1021,17 +1016,6 @@ class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
                     ),
                   ),
                 ],
-              ),
-              const SizedBox(height: 14),
-
-              // Min Stok
-              AppTextField(
-                controller: _minStockController,
-                label: 'Batas Minimum Stok Gudang (Dus)',
-                hint: 'Contoh: 100',
-                keyboardType: TextInputType.number,
-                validator: (v) =>
-                    Validators.validatePositiveInt(v, fieldName: 'Min. stok'),
               ),
               const SizedBox(height: 14),
 

@@ -548,58 +548,7 @@ class AdminDashboardScreen extends ConsumerWidget {
         ),
         const SizedBox(height: 22),
 
-        // 4. Peringatan Stok Menipis (Jika Ada)
-        if (data.lowStock.isNotEmpty) ...[
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: AppColors.kuningMarkaMuda,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: AppColors.kuningMarka.withValues(alpha: 0.4),
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.warning_amber_rounded,
-                      color: AppColors.teksPeringatan,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Peringatan: ${data.lowStock.length} Varian Stok Menipis',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13,
-                        color: AppColors.teksPeringatan,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                ...data.lowStock.map((item) {
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      '• ${item.name}: sisa ${NumberFormatter.formatNumber(item.stockBoxes)} dus (Batas Minimum: ${NumberFormatter.formatNumber(item.minStockBoxes)} dus)',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.teksPeringatan,
-                      ),
-                    ),
-                  );
-                }),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-        ],
-
-        // 5. Ringkasan Stok Produk (Gaya "Product Feed" pada referensi)
+        // 4. Ringkasan Stok Produk (Gaya "Product Feed" pada referensi)
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -937,9 +886,7 @@ class AdminDashboardScreen extends ConsumerWidget {
               color: Colors.white,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: summary.isLowStock
-                    ? AppColors.kuningMarka
-                    : const Color(0xFFE2E8F0),
+                color: const Color(0xFFE2E8F0),
               ),
               boxShadow: [
                 BoxShadow(
@@ -1003,33 +950,12 @@ class AdminDashboardScreen extends ConsumerWidget {
                       children: [
                         Text(
                           '${NumberFormatter.formatNumber(summary.stockBoxes)} Dus',
-                          style: TextStyle(
+                          style: const TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w800,
-                            color: summary.isLowStock
-                                ? AppColors.kuningMarka
-                                : AppColors.merahSosro,
+                            color: AppColors.merahSosro,
                           ),
                         ),
-                        if (summary.isLowStock)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.kuningMarkaMuda,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: const Text(
-                              'Stok Menipis',
-                              style: TextStyle(
-                                fontSize: 9.5,
-                                color: AppColors.teksPeringatan,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
                       ],
                     ),
                   ],
@@ -1050,22 +976,10 @@ class AdminDashboardScreen extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'Batas Min: ${summary.minStockBoxes} dus',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: Color(0xFF94A3B8),
-                          ),
-                        ),
-                        const Icon(
-                          Icons.chevron_right_rounded,
-                          size: 16,
-                          color: Color(0xFF94A3B8),
-                        ),
-                      ],
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      size: 16,
+                      color: Color(0xFF94A3B8),
                     ),
                   ],
                 ),

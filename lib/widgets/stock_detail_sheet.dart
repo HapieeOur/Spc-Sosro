@@ -214,7 +214,6 @@ class _StockDetailSheetState extends State<StockDetailSheet> {
                 _buildDetailRow('Baris Sisa', '${item.looseRows} baris'),
                 _buildDetailRow('Dus Lepas', '${item.looseBoxes} dus'),
                 _buildDetailRow('Isi per Palet', '${item.boxesPerPallet} dus'),
-                _buildDetailRow('Batas Minimum', '${item.minStockBoxes} dus'),
               ],
             ),
           ),
@@ -909,10 +908,8 @@ class _StockDetailSheetState extends State<StockDetailSheet> {
           color: Colors.white,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: item.isLowStock
-                ? AppColors.kuningMarka
-                : const Color(0xFFE2E8F0),
-            width: item.isLowStock ? 1.4 : 1,
+            color: const Color(0xFFE2E8F0),
+            width: 1,
           ),
           boxShadow: [
             BoxShadow(
@@ -957,27 +954,6 @@ class _StockDetailSheetState extends State<StockDetailSheet> {
                           ),
                         ),
                       ),
-                      if (item.isLowStock) ...[
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.kuningMarkaMuda,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: const Text(
-                            'STOK RENDAH',
-                            style: TextStyle(
-                              fontSize: 9,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.teksPeringatan,
-                            ),
-                          ),
-                        ),
-                      ],
                     ],
                   ),
                   const SizedBox(height: 4),
@@ -1008,12 +984,10 @@ class _StockDetailSheetState extends State<StockDetailSheet> {
               children: [
                 Text(
                   '${NumberFormatter.formatNumber(item.stockBoxes)} Dus',
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w900,
-                    color: item.isLowStock
-                        ? AppColors.teksPeringatan
-                        : AppColors.merahSosro,
+                    color: AppColors.merahSosro,
                   ),
                 ),
                 const SizedBox(height: 2),

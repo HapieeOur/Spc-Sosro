@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:csv/csv.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
@@ -34,12 +36,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       rows.add([
         'Kode Produk',
         'Nama Produk',
-        'Stok Awal (Dus)',
         'Masuk (Dus)',
         'Keluar (Dus)',
         'Stok Akhir (Dus)',
-        'Palet Utuh',
-        'Baris Sisa',
         'Karton Sisa',
         'Status Stok'
       ]);
@@ -49,26 +48,34 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         rows.add([
           item.code,
           item.name,
-          item.openingBoxes,
           item.inBoxes,
           item.outBoxes,
           item.stockBoxes,
-          item.fullPallets,
-          item.looseRows,
           item.looseBoxes,
-          item.isLowStock ? 'DI BAWAH MINIMUM' : 'AMAN'
+          item.stockBoxes > 0 ? 'TERSEDIA' : 'KOSONG'
         ]);
       }
 
       final csvData = const ListToCsvConverter().convert(rows);
-      final directory = await getTemporaryDirectory();
       final dateStr = DateFormatter.formatDate(_endDate).replaceAll(' ', '_');
-      final path = '${directory.path}/Laporan_Mutasi_Stok_$dateStr.csv';
+      final fileName = 'Laporan_Mutasi_Stok_$dateStr.csv';
+
+      if (kIsWeb) {
+        final bytes = Uint8List.fromList(utf8.encode(csvData));
+        await Share.shareXFiles(
+          [XFile.fromData(bytes, name: fileName, mimeType: 'text/csv')],
+          text: 'Laporan Rekapitulasi Stok SPC Sosro ($dateStr)',
+        );
+        return;
+      }
+
+      final directory = await getTemporaryDirectory();
+      final path = '${directory.path}/$fileName';
       final file = File(path);
       await file.writeAsString(csvData);
 
       await Share.shareXFiles(
-        [XFile(path)],
+        [XFile(path, mimeType: 'text/csv')],
         text: 'Laporan Rekapitulasi Stok SPC Sosro ($dateStr)',
       );
     } catch (e) {
@@ -136,23 +143,19 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 headers: [
                   'Kode',
                   'Nama Produk',
-                  'Awal',
                   'Masuk',
                   'Keluar',
                   'Akhir',
-                  'Palet',
                   'Status'
                 ],
                 data: data.map((item) {
                   return [
                     item.code,
                     item.name,
-                    '${item.openingBoxes}',
                     '${item.inBoxes}',
                     '${item.outBoxes}',
                     '${item.stockBoxes}',
-                    '${item.fullPallets}P+${item.looseRows}B+${item.looseBoxes}D',
-                    item.isLowStock ? 'MENIPIS' : 'AMAN',
+                    item.stockBoxes > 0 ? 'TERSEDIA' : 'KOSONG',
                   ];
                 }).toList(),
                 headerStyle: pw.TextStyle(
@@ -242,7 +245,6 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             );
           }
 
-          final totalAwal = stockList.fold<int>(0, (sum, i) => sum + i.openingBoxes);
           final totalMasuk = stockList.fold<int>(0, (sum, i) => sum + i.inBoxes);
           final totalKeluar = stockList.fold<int>(0, (sum, i) => sum + i.outBoxes);
           final totalAkhir = stockList.fold<int>(0, (sum, i) => sum + i.stockBoxes);
@@ -300,8 +302,6 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
-                      _buildSummaryItem('Stok Awal', '$totalAwal', AppColors.abuTinta),
-                      Container(width: 1, height: 32, color: AppColors.garis),
                       _buildSummaryItem('Total Masuk', '+$totalMasuk', AppColors.daun),
                       Container(width: 1, height: 32, color: AppColors.garis),
                       _buildSummaryItem('Total Keluar', '-$totalKeluar', AppColors.biruTruk),
@@ -326,7 +326,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                         color: AppColors.permukaan,
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
-                          color: item.isLowStock ? AppColors.kuningMarka : AppColors.garis,
+                          color: AppColors.garis,
                         ),
                       ),
                       child: Column(
@@ -348,19 +348,19 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                 decoration: BoxDecoration(
-                                  color: item.isLowStock
-                                      ? AppColors.kuningMarkaMuda
-                                      : AppColors.daunMuda,
+                                  color: item.stockBoxes > 0
+                                      ? AppColors.daunMuda
+                                      : const Color(0xFFF1F5F9),
                                   borderRadius: BorderRadius.circular(4),
                                 ),
                                 child: Text(
-                                  item.isLowStock ? 'STOK MENIPIS' : 'AMAN',
+                                  item.stockBoxes > 0 ? 'TERSEDIA' : 'KOSONG',
                                   style: TextStyle(
                                     fontSize: 10,
                                     fontWeight: FontWeight.bold,
-                                    color: item.isLowStock
-                                        ? AppColors.teksPeringatan
-                                        : AppColors.daunTua,
+                                    color: item.stockBoxes > 0
+                                        ? AppColors.daunTua
+                                        : AppColors.abuTinta,
                                   ),
                                 ),
                               ),
@@ -371,7 +371,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Text(
-                                'Awal: ${item.openingBoxes} | +${item.inBoxes} | -${item.outBoxes}',
+                                'Masuk: +${item.inBoxes} | Keluar: -${item.outBoxes}',
                                 style: const TextStyle(fontSize: 12, color: AppColors.abuTinta),
                               ),
                               Text(

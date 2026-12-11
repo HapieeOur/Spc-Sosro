@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:spc_sosro/core/theme/app_colors.dart';
 import 'package:spc_sosro/providers/location_provider.dart';
-import 'package:spc_sosro/providers/products_provider.dart';
 import 'package:spc_sosro/services/qr_export_service.dart';
 import 'package:spc_sosro/widgets/app_button.dart';
 import 'package:spc_sosro/widgets/app_text_field.dart';
@@ -18,7 +17,7 @@ class QrGeneratorScreen extends ConsumerStatefulWidget {
 
 class _QrGeneratorScreenState extends ConsumerState<QrGeneratorScreen> {
   final GlobalKey _qrBoundaryKey = GlobalKey();
-  int _categoryIndex = 0; // 0: Lokasi (Blok & Rak), 1: Produk, 2: Custom
+  int _categoryIndex = 0; // 0: Lokasi (Blok & Rak), 1: Custom
   final TextEditingController _customTextController = TextEditingController(text: 'A-01');
   final TextEditingController _titleController = TextEditingController(text: 'Blok A - Rak 01');
 
@@ -87,7 +86,6 @@ class _QrGeneratorScreenState extends ConsumerState<QrGeneratorScreen> {
   @override
   Widget build(BuildContext context) {
     final locationsAsync = ref.watch(warehouseLocationsProvider);
-    final productsAsync = ref.watch(allProductsProvider);
 
     return Scaffold(
       backgroundColor: const Color(0xFFF4F6FA),
@@ -211,9 +209,7 @@ class _QrGeneratorScreenState extends ConsumerState<QrGeneratorScreen> {
                 children: [
                   _buildCategoryChip(0, 'Lokasi Gudang', Icons.grid_view_rounded),
                   const SizedBox(width: 8),
-                  _buildCategoryChip(1, 'Master Produk', Icons.local_drink),
-                  const SizedBox(width: 8),
-                  _buildCategoryChip(2, 'Teks Bebas / Custom', Icons.edit_note_rounded),
+                  _buildCategoryChip(1, 'Teks Bebas / Custom', Icons.edit_note_rounded),
                 ],
               ),
             ),
@@ -270,50 +266,7 @@ class _QrGeneratorScreenState extends ConsumerState<QrGeneratorScreen> {
                     loading: () => const Text('Memuat lokasi...'),
                     error: (e, _) => Text('Error: $e'),
                   ),
-                1 => productsAsync.when(
-                    data: (products) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Pilih Produk Sosro:',
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                          ),
-                          const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: products.map((prod) {
-                              final qrVal = 'PROD:${prod.code}|${prod.name}|${prod.boxesPerPallet}';
-                              final isSelected = _currentQrData == qrVal;
-                              return ChoiceChip(
-                                label: Text(prod.name),
-                                selected: isSelected,
-                                selectedColor: AppColors.merahMuda,
-                                labelStyle: TextStyle(
-                                  color: isSelected ? AppColors.merahSosro : AppColors.tinta,
-                                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                                ),
-                                side: BorderSide(
-                                  color: isSelected ? AppColors.merahSosro : AppColors.garis,
-                                ),
-                                onSelected: (_) {
-                                  _updateQrData(
-                                    qrVal,
-                                    prod.name,
-                                    'SKU: ${prod.code} | ${prod.boxesPerPallet} Dus/Palet',
-                                  );
-                                },
-                              );
-                            }).toList(),
-                          ),
-                        ],
-                      );
-                    },
-                    loading: () => const Text('Memuat produk...'),
-                    error: (e, _) => Text('Error: $e'),
-                  ),
-                2 => Column(
+                1 => Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(

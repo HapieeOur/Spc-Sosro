@@ -494,8 +494,8 @@ class UserDashboardScreen extends ConsumerWidget {
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: stock.isLowStock ? AppColors.kuningMarka : AppColors.garis,
-            width: stock.isLowStock ? 1.5 : 1,
+            color: AppColors.garis,
+            width: 1,
           ),
           boxShadow: [
             BoxShadow(
@@ -561,29 +561,12 @@ class UserDashboardScreen extends ConsumerWidget {
                 children: [
                   Text(
                     '${NumberFormatter.formatNumber(stock.stockBoxes)} Dus',
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w900,
-                      color: stock.isLowStock ? AppColors.teksPeringatan : AppColors.tinta,
+                      color: AppColors.tinta,
                     ),
                   ),
-                  if (stock.isLowStock)
-                    Container(
-                      margin: const EdgeInsets.only(top: 2),
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: AppColors.kuningMarkaMuda,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: const Text(
-                        'STOK RENDAH',
-                        style: TextStyle(
-                          fontSize: 9,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.teksPeringatan,
-                        ),
-                      ),
-                    ),
                 ],
               ),
             ],
@@ -610,7 +593,6 @@ class UserDashboardScreen extends ConsumerWidget {
             totalBoxes: stock.stockBoxes,
             rowsPerPallet: stock.rowsPerPallet,
             boxesPerRow: stock.boxesPerRow,
-            minBoxes: stock.minStockBoxes,
           ),
         ],
       ),
