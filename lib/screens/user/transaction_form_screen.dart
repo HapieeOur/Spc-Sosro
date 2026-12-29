@@ -544,7 +544,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            'Palet: ${line.fullPallets} full | Susun: ${line.looseRows} baris | Dus: ${line.looseBoxes} dus',
+            'Palet: ${line.fullPallets} full | Dus Lepas: ${line.looseBoxes} dus',
             style: const TextStyle(fontSize: 12, color: AppColors.abuTinta),
           ),
         ],
@@ -1287,7 +1287,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
             const Divider(height: 1, color: AppColors.garis),
             const SizedBox(height: 14),
 
-            // Tally Steppers (Palet Penuh, Baris, Dus Lepas)
+            // Tally Steppers (Palet Full & Dus Lepas tanpa limit)
             Row(
               children: [
                 Expanded(
@@ -1295,27 +1295,15 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                     label: 'Palet Full',
                     unit: 'Palet',
                     value: line.fullPallets,
-                    max: 9999,
                     onChanged: (val) => notifier.updateFullPallets(index, val),
                   ),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _buildStepperField(
-                    label: 'Susun Lepas',
-                    unit: 'Baris (<${p.rowsPerPallet})',
-                    value: line.looseRows,
-                    max: p.rowsPerPallet - 1,
-                    onChanged: (val) => notifier.updateLooseRows(index, val),
-                  ),
-                ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 12),
                 Expanded(
                   child: _buildStepperField(
                     label: 'Dus Lepas',
-                    unit: 'Dus (<${p.boxesPerRow})',
+                    unit: 'Dus',
                     value: line.looseBoxes,
-                    max: p.boxesPerRow - 1,
                     onChanged: (val) => notifier.updateLooseBoxes(index, val),
                   ),
                 ),
@@ -1346,7 +1334,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '(( ${line.fullPallets} × ${p.rowsPerPallet} ) + ${line.looseRows}) × ${p.boxesPerRow} + ${line.looseBoxes} = ${NumberFormatter.formatNumber(line.totalBoxes)} Dus',
+                    '(${line.fullPallets} × ${p.boxesPerPallet}) + ${line.looseBoxes} = ${NumberFormatter.formatNumber(line.totalBoxes)} Dus',
                     style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.bold,
@@ -1367,7 +1355,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     required String label,
     required String unit,
     required int value,
-    required int max,
+    int? max,
     required ValueChanged<int> onChanged,
   }) {
     return _EditableStepperField(
@@ -1384,14 +1372,14 @@ class _EditableStepperField extends StatefulWidget {
   final String label;
   final String unit;
   final int value;
-  final int max;
+  final int? max;
   final ValueChanged<int> onChanged;
 
   const _EditableStepperField({
     required this.label,
     required this.unit,
     required this.value,
-    required this.max,
+    this.max,
     required this.onChanged,
   });
 
@@ -1402,6 +1390,13 @@ class _EditableStepperField extends StatefulWidget {
 class _EditableStepperFieldState extends State<_EditableStepperField> {
   late TextEditingController _controller;
   late FocusNode _focusNode;
+
+  int _clamp(int raw) {
+    if (raw < 0) return 0;
+    final maxVal = widget.max;
+    if (maxVal != null && raw > maxVal) return maxVal;
+    return raw;
+  }
 
   @override
   void initState() {
@@ -1415,7 +1410,7 @@ class _EditableStepperFieldState extends State<_EditableStepperField> {
           widget.onChanged(0);
         } else {
           final parsed = int.tryParse(_controller.text) ?? 0;
-          final clamped = parsed > widget.max ? widget.max : (parsed < 0 ? 0 : parsed);
+          final clamped = _clamp(parsed);
           _controller.text = '$clamped';
           widget.onChanged(clamped);
         }
@@ -1439,7 +1434,7 @@ class _EditableStepperFieldState extends State<_EditableStepperField> {
   }
 
   void _update(int newVal) {
-    final clamped = newVal > widget.max ? widget.max : (newVal < 0 ? 0 : newVal);
+    final clamped = _clamp(newVal);
     _controller.text = '$clamped';
     widget.onChanged(clamped);
   }
@@ -1447,6 +1442,7 @@ class _EditableStepperFieldState extends State<_EditableStepperField> {
   @override
   Widget build(BuildContext context) {
     final val = widget.value;
+    final canIncrement = widget.max == null || val < widget.max!;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1506,20 +1502,19 @@ class _EditableStepperFieldState extends State<_EditableStepperField> {
                   ),
                   onChanged: (text) {
                     final parsed = int.tryParse(text) ?? 0;
-                    final clamped = parsed > widget.max ? widget.max : (parsed < 0 ? 0 : parsed);
-                    widget.onChanged(clamped);
+                    widget.onChanged(_clamp(parsed));
                   },
                 ),
               ),
               InkWell(
-                onTap: val < widget.max ? () => _update(val + 1) : null,
+                onTap: canIncrement ? () => _update(val + 1) : null,
                 borderRadius: const BorderRadius.horizontal(right: Radius.circular(8)),
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
                   child: Icon(
                     Icons.add,
                     size: 16,
-                    color: val < widget.max ? AppColors.tinta : AppColors.garis,
+                    color: canIncrement ? AppColors.tinta : AppColors.garis,
                   ),
                 ),
               ),

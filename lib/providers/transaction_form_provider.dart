@@ -200,11 +200,22 @@ class TransactionFormNotifier extends StateNotifier<TransactionFormState> {
 
     try {
       final items = state.lines.map((l) {
+        final p = l.product!;
+        final total = l.totalBoxes;
+        final normFullPallets =
+            p.boxesPerPallet > 0 ? total ~/ p.boxesPerPallet : 0;
+        final remAfterPallets =
+            p.boxesPerPallet > 0 ? total % p.boxesPerPallet : total;
+        final normLooseRows =
+            p.boxesPerRow > 0 ? remAfterPallets ~/ p.boxesPerRow : 0;
+        final normLooseBoxes = p.boxesPerRow > 0
+            ? remAfterPallets % p.boxesPerRow
+            : remAfterPallets;
         return {
-          'product_id': l.product!.id,
-          'full_pallets': l.fullPallets,
-          'loose_rows': l.looseRows,
-          'loose_boxes': l.looseBoxes,
+          'product_id': p.id,
+          'full_pallets': normFullPallets,
+          'loose_rows': normLooseRows,
+          'loose_boxes': normLooseBoxes,
         };
       }).toList();
 

@@ -53,7 +53,21 @@ class _FakePalletRepository extends PalletRepository {
   }
 }
 
-class _FakeTransactionRepository extends TransactionRepository {}
+class _FakeTransactionRepository extends TransactionRepository {
+  List<Map<String, dynamic>>? lastSubmittedItems;
+
+  @override
+  Future<Map<String, dynamic>> createTransaction({
+    required TransactionType type,
+    String? note,
+    required String clientRequestId,
+    required List<Map<String, dynamic>> items,
+    DateTime? transactionDate,
+  }) async {
+    lastSubmittedItems = items;
+    return {'id': 'trx-1', 'transaction_no': 'TRX-001'};
+  }
+}
 
 List<Product> _sampleProducts() => [
       Product(
@@ -242,5 +256,67 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Susun Lepas is removed and Dus Lepas has no upper limit', (tester) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          activeProductsProvider.overrideWith((ref) async => _sampleProducts()),
+          stockSummaryProvider.overrideWith((ref) async => _sampleSummaries()),
+          locationRepositoryProvider.overrideWithValue(_FakeLocationRepository()),
+          palletRepositoryProvider.overrideWithValue(_FakePalletRepository()),
+          transactionRepositoryProvider.overrideWithValue(_FakeTransactionRepository()),
+          currentProfileProvider.overrideWithValue(_sampleOperator()),
+        ],
+        child: const MaterialApp(
+          home: TransactionFormScreen(type: TransactionType.stockIn),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    // Select product on line 1 (boxesPerRow = 10, boxesPerPallet = 50)
+    await tester.tap(find.text('Ketuk untuk memilih produk...'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Teh Botol Sosro Kotak 250ml'));
+    await tester.pumpAndSettle();
+
+    // Susun Lepas must not be shown
+    expect(find.text('Susun Lepas'), findsNothing);
+    expect(find.text('Palet Full'), findsOneWidget);
+    expect(find.text('Dus Lepas'), findsOneWidget);
+
+    // Enter 250 in Dus Lepas (2nd TextField in the stepper row) — must NOT clamp to 9
+    final textFields = find.byType(TextField);
+    await tester.enterText(textFields.at(1), '250');
+    await tester.pumpAndSettle();
+
+    expect(find.text('(0 × 50) + 250 = 250 Dus'), findsOneWidget);
+  });
+
+  test('TransactionFormNotifier normalizes unlimited looseBoxes on submit', () async {
+    final repo = _FakeTransactionRepository();
+    final notifier = TransactionFormNotifier(repo, TransactionType.stockIn);
+    final product = _sampleProducts().first; // 5 rows x 10 boxes = 50 boxes/pallet
+
+    notifier.updateProduct(0, product);
+    notifier.updateFullPallets(0, 1);
+    notifier.updateLooseBoxes(0, 75); // total = 125 dus
+
+    final ok = await notifier.submit();
+    expect(ok, isTrue);
+    expect(repo.lastSubmittedItems, isNotNull);
+    expect(repo.lastSubmittedItems!.first['full_pallets'], 2);
+    expect(repo.lastSubmittedItems!.first['loose_rows'], 2);
+    expect(repo.lastSubmittedItems!.first['loose_boxes'], 5);
   });
 }
